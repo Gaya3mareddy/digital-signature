@@ -6,7 +6,7 @@ name: Automatic emails
 
 on:
   schedule:
-    - cron: "*/30 * * * *"
+    - cron:   "*/30 2-13 * * *"
   workflow_dispatch:
 
 permissions: {}
