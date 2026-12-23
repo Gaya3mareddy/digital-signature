@@ -1009,3 +1009,157 @@ label.block { display: flex; flex-direction: column; gap: 4px; margin-top: 10px;
 .client-logo.big img { max-height: 80px; }
 .profile-pick { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .kind-group { margin: 14px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--quiet); }
+/* The Copy menu sits at the right edge of each signature card: open it leftwards so it isn't cut off. */
+.copy-menu .menu { left: auto; right: 0; }
+/* The upload button on the dark-background logo tile was white text on a white button. */
+.icon-upload.on-dark button, .icon-upload.on-dark .file-button { color: var(--ink); background: #fff; border-color: #fff; }
+.icon-upload.on-dark .link-button { color: #b9d0f1; }
+
+/* =====================================================================
+   SignGuard 2027 look (23 Dec 2026)
+   A dark navy shell (app bar + menu), a softly lit workspace, deeper cards, gradient primary
+   actions and clearer tables. Styling only: no markup or behaviour changes.
+   ===================================================================== */
+:root {
+  --shell-1: #0a1424;
+  --shell-2: #0f1f3a;
+  --shell-line: rgba(255, 255, 255, 0.08);
+  --shell-text: #b8c4d8;
+  --brand-grad: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
+  --brand-grad-hover: linear-gradient(135deg, #1d4ed8 0%, #4338ca 100%);
+  --r: 10px;
+  --r-lg: 14px;
+  --r-xl: 18px;
+  --shadow-1: 0 1px 2px rgba(15, 23, 42, 0.04), 0 2px 8px rgba(15, 23, 42, 0.05);
+  --shadow-2: 0 10px 30px rgba(15, 23, 42, 0.12);
+  --shadow-lift: 0 2px 4px rgba(15, 23, 42, 0.05), 0 14px 32px rgba(37, 99, 235, 0.12);
+}
+
+/* Workspace */
+body {
+  background:
+    radial-gradient(1100px 520px at 100% -10%, rgba(79, 70, 229, 0.07), transparent 60%),
+    radial-gradient(900px 480px at 20% -20%, rgba(37, 99, 235, 0.07), transparent 60%),
+    #f4f6fb;
+  background-attachment: fixed;
+}
+
+/* App bar */
+.header { background: var(--shell-1); border-bottom: 1px solid var(--shell-line); box-shadow: 0 1px 0 rgba(0,0,0,.2); }
+.header-brand { background: transparent; }
+.header-brand svg { color: #7aa7ff; filter: drop-shadow(0 0 8px rgba(122, 167, 255, .45)); }
+.header-search { border-radius: 999px; padding: 0 14px; }
+
+/* Side menu */
+.sidebar {
+  background: linear-gradient(180deg, var(--shell-1) 0%, var(--shell-2) 100%);
+  border-right: 0; padding: 14px 12px;
+}
+.nav-title { color: #6f7f99; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; padding: 14px 12px 6px; }
+.nav-link { color: var(--shell-text); border-radius: 10px; }
+.nav-link svg { color: #7f8ca3; }
+.nav-link:hover { background: rgba(255, 255, 255, 0.06); color: #ffffff; }
+.nav-link:hover svg { color: #c9d6ec; }
+.nav-link.active {
+  background: var(--brand-grad); color: #ffffff; font-weight: 600;
+  box-shadow: 0 6px 18px rgba(37, 99, 235, 0.35), inset 0 1px 0 rgba(255,255,255,.15);
+}
+.nav-link.active svg { color: #ffffff; }
+.nav-link.active::before { display: none; }
+.nav-count { background: #f59e0b; color: #1b1300; box-shadow: 0 0 0 2px var(--shell-2); }
+.nav-link.active .nav-count { box-shadow: none; background: rgba(255,255,255,.95); color: #1d4ed8; }
+.sidebar-foot { border-top: 1px solid var(--shell-line); color: var(--shell-text); }
+.sidebar-foot a, .sidebar-foot button.ghost { color: var(--shell-text); }
+.sidebar-foot a:hover, .sidebar-foot button.ghost:hover:not(:disabled) { color: #fff; background: rgba(255,255,255,.06); }
+.sidebar::-webkit-scrollbar { width: 8px; }
+.sidebar::-webkit-scrollbar-thumb { background: rgba(255,255,255,.12); border-radius: 8px; }
+
+/* Page titles */
+.page-head h1 { font-size: 28px; line-height: 36px; font-weight: 750; letter-spacing: -0.025em; color: #0b1324; }
+.page-head .intro { font-size: 14.5px; line-height: 22px; color: #5b6878; }
+
+/* Cards */
+.card { border: 1px solid rgba(15, 23, 42, 0.07); border-radius: var(--r-lg); box-shadow: var(--shadow-1); }
+.card-head { border-bottom-color: rgba(15, 23, 42, 0.06); }
+.card-head h2, .card > h2:first-child, .section-head h2 { letter-spacing: -0.01em; }
+.sig-row, .campaign-card, .pick, .radio-card, .integration, .eval { transition: box-shadow 160ms var(--ease), transform 160ms var(--ease), border-color 160ms var(--ease); }
+.sig-row:hover, .campaign-card:hover, .pick:hover { box-shadow: var(--shadow-lift); border-color: rgba(37, 99, 235, 0.25); transform: translateY(-1px); }
+
+/* Key numbers: separate raised tiles with a brand edge */
+.stats, .tiles { background: transparent; border: 0; box-shadow: none; gap: 14px; overflow: visible; }
+.stat, .tile {
+  background: var(--surface); border: 1px solid rgba(15, 23, 42, 0.07); border-radius: var(--r-lg);
+  box-shadow: var(--shadow-1); position: relative; overflow: hidden;
+}
+.stat::before, .tile::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: var(--brand-grad); }
+.stat-label, .tile-label { text-transform: uppercase; letter-spacing: .06em; font-size: 11.5px; font-weight: 700; color: #6b7889; }
+.stat-value, .tile-value { font-size: 30px; line-height: 38px; font-weight: 750; letter-spacing: -0.03em; color: #0b1324; }
+
+/* Buttons: the primary look sits at the lowest specificity, so every variant (secondary, ghost, tabs,
+   segmented controls, menus) keeps its own background. */
+button, .btn {
+  background: var(--brand-grad); border-color: transparent;
+  box-shadow: 0 1px 2px rgba(15,23,42,.12), 0 4px 12px rgba(37, 99, 235, 0.22), inset 0 1px 0 rgba(255,255,255,.14);
+}
+button:hover:not(:disabled), .btn:hover { background: var(--brand-grad-hover); border-color: transparent; }
+button.ghost, .btn.ghost, button.icon, button.link-button, .link-button, button.menu-item, .menu-item, .account-button,
+.header-search, .header-icon, .menu-toggle, button.danger { box-shadow: none; }
+button.secondary, .btn.secondary { box-shadow: 0 1px 2px rgba(15,23,42,.06); }
+.tabs > button, .tabs > a, .seg button, .seg-control button, .step-nav button, .chip, .pick, .sidebar button, .drawer-head button.icon,
+.toggle, .sig-row-actions button.ghost { box-shadow: none; }
+.tabs > button, .tabs > a, .seg button, .seg-control button { background: transparent; }
+
+/* Tabs as soft pills */
+.tabs { gap: 6px; border-bottom: 1px solid rgba(15, 23, 42, 0.08); padding-bottom: 8px; }
+.tabs > button, .tabs > a { height: 34px; border: 0; border-radius: 999px; margin-bottom: 0; padding: 0 16px; color: #5b6878; }
+.tabs > button:hover:not(:disabled), .tabs > a:hover { background: rgba(37, 99, 235, 0.06); color: var(--ink); }
+.tabs > .on, .tabs > button[aria-selected="true"] { background: #e8efff; color: #1d4ed8; border: 0; }
+.seg, .seg-control { border-radius: 999px; padding: 3px; }
+.seg button, .seg-control button { border-radius: 999px; }
+
+/* Inputs */
+input, select, textarea { border-radius: 10px; border-color: #d5dbe4; }
+input:focus, select:focus, textarea:focus { border-color: #3b6ff0; box-shadow: 0 0 0 4px rgba(37, 99, 235, 0.14); }
+
+/* Tables */
+table { border-color: rgba(15, 23, 42, 0.07); border-radius: var(--r-lg); box-shadow: var(--shadow-1); }
+.card table { box-shadow: none; }
+th { background: #f7f9fc; color: #6b7889; font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 11px 16px; }
+td { padding: 12px 16px; border-bottom-color: #eef1f5; }
+tbody tr { transition: background-color 120ms var(--ease); }
+tbody tr:hover td { background: #f8faff; }
+
+/* Badges with a fine ring */
+.badge { box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.06); }
+.badge.good { box-shadow: inset 0 0 0 1px rgba(19, 122, 71, 0.18); }
+.badge.warn { box-shadow: inset 0 0 0 1px rgba(180, 83, 9, 0.20); }
+.badge.bad { box-shadow: inset 0 0 0 1px rgba(194, 54, 43, 0.18); }
+.badge.info { box-shadow: inset 0 0 0 1px rgba(31, 85, 214, 0.18); }
+
+/* Drawers and dialogs */
+.drawer { border-radius: var(--r-xl) 0 0 var(--r-xl); }
+.drawer-backdrop { background: rgba(10, 20, 36, 0.45); backdrop-filter: blur(3px); }
+.modal { border-radius: var(--r-xl); }
+
+/* Signature previews sit on a white sheet */
+.sig-row-preview, .sig-thumb { border-radius: 12px; }
+
+/* Sign-in page */
+.signin { background: radial-gradient(800px 500px at 80% 0%, rgba(79,70,229,.25), transparent 60%), linear-gradient(160deg, var(--shell-1), var(--shell-2)); }
+.signin-card { border-radius: var(--r-xl); box-shadow: 0 30px 80px rgba(0,0,0,.35); }
+
+@media (max-width: 1023px) {
+  .sidebar.open { box-shadow: 0 20px 60px rgba(0,0,0,.45); }
+}
+.field-warning { display: block; margin-top: 6px; font-size: 12.5px; line-height: 18px; color: #92400e; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 6px 10px; max-width: 420px; }
+/* Loading: a soft skeleton instead of a bare "Loading…" (23 Dec 2026) */
+@keyframes sg-shimmer { 0% { background-position: -400px 0; } 100% { background-position: 400px 0; } }
+.page-loading { position: relative; min-height: 320px; color: transparent; padding: 8px 0; }
+.page-loading::before, .page-loading::after {
+  content: ""; display: block; border-radius: 14px;
+  background: linear-gradient(90deg, #eceff5 0px, #f6f8fc 120px, #eceff5 240px); background-size: 800px 100%;
+  animation: sg-shimmer 1.2s linear infinite;
+}
+.page-loading::before { height: 36px; width: 280px; margin-bottom: 20px; }
+.page-loading::after { height: 240px; width: 100%; }
+@media (prefers-reduced-motion: reduce) { .page-loading::before, .page-loading::after { animation: none; } }

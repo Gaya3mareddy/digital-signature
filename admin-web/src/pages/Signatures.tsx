@@ -160,10 +160,12 @@ export default function Signatures({ me }: { me: Employee }) {
                 <div className="sig-row-actions">
                   <Link to={`/signatures/${t.id}`} className="btn secondary small">{canEdit ? "Edit" : "View"}</Link>
                   <CopyMenu html={previews[t.id] ?? ""} name={t.name} />
-                  <button className="ghost small" aria-label={`Details of ${t.name}`} onClick={() => setDetails(t)}>Details</button>
-                  {canAssign && <button className="ghost small" aria-label={`Assign ${t.name}`} onClick={() => { setNotice(null); setAssigning(t); }}>Assign</button>}
-                  {canEdit && t.latest?.design && <button className="ghost small" aria-label={`Duplicate ${t.name}`} onClick={() => duplicate(t)}>Duplicate</button>}
-                  <Link to={`/rules?template=${t.id}`} className="btn ghost small" aria-label={`Rules using ${t.name}`}>Rules</Link>
+                  <MoreMenu name={t.name} items={[
+                    { label: "Details", hint: "Preview, downloads, live check, who gets it", run: () => setDetails(t) },
+                    ...(canAssign ? [{ label: "Assign", hint: "Choose who gets this signature", run: () => { setNotice(null); setAssigning(t); } }] : []),
+                    ...(canEdit && t.latest?.design ? [{ label: "Duplicate", hint: "Start a variation from a copy", run: () => duplicate(t) }] : []),
+                    { label: "Rules", hint: "The rules that send this signature", run: () => navigate(`/rules?template=${t.id}`) },
+                  ]} />
                 </div>
               </article>
             );
@@ -223,7 +225,32 @@ function Status({ t }: { t: TemplateRow }) {
   );
 }
 
+/** One "More ▾" menu for a signature card's less frequent actions (23 Dec 2026): keeps cards calm. */
+function MoreMenu({ name, items }: { name: string; items: { label: string; hint: string; run: () => void }[] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <span className="dl-menu copy-menu" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}>
+      <button type="button" className="ghost small" aria-haspopup="menu" aria-expanded={open} aria-label={`More actions for ${name}`}
+        onClick={() => setOpen(!open)}>More ▾</button>
+      {open && (
+        <div className="menu" role="menu" onMouseLeave={() => setOpen(false)}>
+          {items.map((m) => (
+            <button key={m.label} type="button" role="menuitem" className="menu-item" onClick={() => { setOpen(false); m.run(); }}>
+              <strong>{m.label}</strong><span className="sub">{m.hint}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </span>
+  );
+}
+
 type Start = "layout" | "ai" | "copy";
+
+// The designs shown first: tested, distinctive and suitable for most companies (23 Dec 2026).
+// Every other design stays one click away under "Show all designs".
+const CURATED = ["sig-prestige", "sig-edge-luxe", "sig-glass", "sig-hero", "sig-statement", "exec-classic",
+  "card-photo", "min-line", "profile-full", "profile-basic", "profile-plain", "profile-client"];
 
 function NewSignature({ me, start, templates, onClose, onCreated }: {
   me: Employee; start: Start; templates: TemplateRow[]; onClose: () => void; onCreated: (id: number) => void;
@@ -238,6 +265,7 @@ function NewSignature({ me, start, templates, onClose, onCreated }: {
   const [variants, setVariants] = useState<(AiVariant & { preview?: string })[]>([]);
   const [pickedAi, setPickedAi] = useState(0);
   const [engine, setEngine] = useState("");
+  const [showAll, setShowAll] = useState(false);
   // Only designer signatures can be copied: a copy of an older HTML one couldn't be edited.
   const copyable = templates.filter((t) => t.latest?.design);
   const [copyFrom, setCopyFrom] = useState<number>(copyable[0]?.id ?? 0);
@@ -318,7 +346,7 @@ function NewSignature({ me, start, templates, onClose, onCreated }: {
         <div className="drawer-body">
           <label className="field">Name<input autoFocus value={name} placeholder="Optional: e.g. Sales external" onChange={(e) => setName(e.target.value)} /></label>
           <div className="tabs" style={{ marginTop: 16 }} role="tablist">
-            {([["layout", "Start from a layout"], ["ai", "Describe it (AI)"], ...(copyable.length ? [["copy", "Copy a signature"]] : [])] as [Start, string][]).map(([k, label]) => (
+            {([["layout", "Start from a layout"], ["ai", "Describe it"], ...(copyable.length ? [["copy", "Copy a signature"]] : [])] as [Start, string][]).map(([k, label]) => (
               <button key={k} role="tab" aria-selected={mode === k} className={mode === k ? "on" : ""} onClick={() => setMode(k)}>{label}</button>
             ))}
           </div>
@@ -350,11 +378,12 @@ function NewSignature({ me, start, templates, onClose, onCreated }: {
                   <button key={c} type="button" className={category === c ? "on" : ""} aria-pressed={category === c} onClick={() => setCategory(c)}>{c}</button>
                 ))}
               </div>
-              {[...new Set(starters.map((s) => s.group ?? "Layouts"))].filter((g) => starters.some((s) => (s.group ?? "Layouts") === g && (category === "All" || s.category === category))).map((g) => (
+              {(() => { const shown = showAll || category !== "All" ? starters : CURATED.map((id) => starters.find((s) => s.id === id)).filter((s): s is typeof starters[number] => !!s); return (<>
+              {[...new Set(shown.map((s) => s.group ?? "Layouts"))].filter((g) => shown.some((s) => (s.group ?? "Layouts") === g && (category === "All" || s.category === category))).map((g) => (
                 <div key={g}>
                   <h3 className="pick-group">{g === "Premium" ? "Premium designs" : g === "Gallery" ? "More designs" : g === "Classic" ? "Classic layouts" : g}</h3>
                   <div className="pick-grid">
-                    {starters.filter((s) => (s.group ?? "Layouts") === g && (category === "All" || s.category === category)).map((s) => (
+                    {shown.filter((s) => (s.group ?? "Layouts") === g && (category === "All" || s.category === category)).map((s) => (
                       <div key={s.id} className={`pick-card ${picked === s.id ? "on" : ""}`}>
                         <button className={`pick ${picked === s.id ? "on" : ""}`} onClick={() => setPicked(s.id)} aria-pressed={picked === s.id}>
                           <SignatureThumb html={s.preview ?? ""} height={120} />
@@ -371,6 +400,11 @@ function NewSignature({ me, start, templates, onClose, onCreated }: {
                   </div>
                 </div>
               ))}
+              {category === "All" && starters.length > shown.length && (
+                <p style={{ margin: "16px 0 4px" }}><button type="button" className="secondary" onClick={() => setShowAll(true)}>Show all {starters.length} designs</button></p>)}
+              {category === "All" && showAll && (
+                <p style={{ margin: "16px 0 4px" }}><button type="button" className="secondary" onClick={() => setShowAll(false)}>Show only the {CURATED.length} best designs</button></p>)}
+              </>); })()}
               {starters.length === 0 && !error && <p className="sub">Loading designs…</p>}
             </>
           )}

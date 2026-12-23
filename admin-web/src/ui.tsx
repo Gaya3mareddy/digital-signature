@@ -304,10 +304,14 @@ export function ImageUpload({ onUploaded, disabled, label = "Upload image", crop
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [cropping, setCropping] = useState<File | null>(null);
+  const [warning, setWarning] = useState<string | null>(null);
   const send = async (file: File) => {
-    setBusy(true); setError(null);
+    setBusy(true); setError(null); setWarning(null);
     try {
-      onUploaded(upload ? await upload(file) : (await api<{ url: string }>("/assets", { body: await photoFile(file) })).url);
+      if (upload) { onUploaded(await upload(file)); return; }
+      const r = await api<{ url: string; warnings?: string[] }>("/assets", { body: await photoFile(file) });
+      if (r.warnings?.length) setWarning(r.warnings.join(" "));
+      onUploaded(r.url);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -324,6 +328,7 @@ export function ImageUpload({ onUploaded, disabled, label = "Upload image", crop
           onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) pick(f); }} />
       </label>
       {error && <span className="field-error">{error}</span>}
+      {warning && <span className="field-warning">{warning}</span>}
       {cropping && crop && (
         <PhotoCropper source={cropping} shape={crop} onCancel={() => setCropping(null)}
           onDone={(f) => { setCropping(null); send(f); }} />

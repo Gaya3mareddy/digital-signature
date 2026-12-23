@@ -57,11 +57,32 @@ class UploadIn(BaseModel):
     data_base64: str = Field(min_length=4, max_length=(MAX_BYTES * 4) // 3 + 8)
 
 
+def image_warnings(data: bytes) -> list[str]:
+    """Plain-language warnings for pictures that will look poor in email (23 Dec 2026): too small or very wide."""
+    try:
+        from io import BytesIO
+        from PIL import Image
+        w, h = Image.open(BytesIO(data)).size
+    except Exception:
+        return []
+    out = []
+    if w < 300:
+        out.append(f"This image is only {w} px wide, so it may look blurry in email. Use one at least 300 px wide.")
+    if h and w / h > 8:
+        out.append("This image is very wide and short; it may look tiny in a signature. Crop it closer to the logo.")
+    return out
+
+
 @router.post("/api/assets")
 def upload(body: UploadIn, db: Session = Depends(get_db), user: Employee = Depends(require_role(*ADMIN))):
     a = store_image(db, body, user.email)
     db.commit()
-    return asset_out(a)
+    out = asset_out(a)
+    try:
+        out["warnings"] = image_warnings(base64.b64decode(body.data_base64))
+    except (binascii.Error, ValueError):
+        out["warnings"] = []
+    return out
 
 
 @router.post("/api/me/photo")

@@ -18,6 +18,7 @@ becomes their background) and rotated text (rotation is for pictures and shapes 
 """
 from __future__ import annotations
 
+import threading
 from typing import Any
 
 from . import designer
@@ -113,18 +114,21 @@ def _label(n: dict) -> str:
     return {"text": "Text", "name": "Name", "title": "Job title"}.get(n["type"], n["type"].capitalize())
 
 
-_NOTES: list[str] | None = None  # set while problems() runs a layout
+# Notes collected while problems() runs a layout. Kept per thread: requests run side by side, and one shared
+# list let one request clear another's mid-run (a 500 on the design gallery, Dec 2026).
+_STATE = threading.local()
 
 
 def problems(design: Any) -> list[str]:
     """What email can't reproduce exactly. Shown in Checks; Submit waits until they're fixed."""
-    global _NOTES
-    _NOTES = []
+    notes: list[str] = []
+    outer = getattr(_STATE, "notes", None)
+    _STATE.notes = notes
     try:
         compile_design(design)
-        return list(dict.fromkeys(_NOTES))
+        return list(dict.fromkeys(notes))
     finally:
-        _NOTES = None
+        _STATE.notes = outer
 
 
 # ---------------------------------------------------------------- compile
@@ -351,8 +355,9 @@ def _stacked(nodes: list[dict], width: int, s: dict) -> str:
         holder = {**b, "type": "container", "props": {**b["props"], "padding": pad}}
         kids = (b.get("children") or []) + _shift(rest, b["x"] + pad, b["y"] + pad)
         return _offset(_box(holder, s, kids), b["x"])
-    if _NOTES is not None:
-        _NOTES.append(" and ".join(sorted({_label(n) for n in nodes})) + " can't be placed as drawn in email (they overlap or interlock); they're shown one under the other. Move them apart, or put a shape behind them.")
+    notes = getattr(_STATE, "notes", None)
+    if notes is not None:
+        notes.append(" and ".join(sorted({_label(n) for n in nodes})) + " can't be placed as drawn in email (they overlap or interlock); they're shown one under the other. Move them apart, or put a shape behind them.")
     rows = "".join(f"<tr><td>{_offset(_render(n, s), n['x'])}</td></tr>" for n in sorted(nodes, key=lambda n: (n["y"], n["z"])))
     return _table(rows)
 

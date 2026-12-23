@@ -565,7 +565,16 @@ def render_block(b: dict, s: dict) -> str:
             f"{prefix} <b>{{{{on_behalf_of}}}}</b>{{{{#on_behalf_title}}}}, {{{{on_behalf_title}}}}{{{{/on_behalf_title}}}}",
             f"font-size:{fs - 1}px;color:{muted};", "0 0 4px") + "{{/on_behalf_of}}")
     if t == "verification":
-        prefix = esc(fixed(p.get("prefix"))[:120]) or "Verify this email at {{verify_url}} with code"
+        custom = esc(fixed(p.get("prefix"))[:120])
+        if not custom:
+            # Default look (23 Dec 2026): a small trust badge with a link, instead of a grey disclaimer-style line.
+            return ("{{#verification_code}}" + _cell(
+                f'<span style="display:inline-block;border:1px solid #dde3ea;border-radius:999px;padding:2px 10px;'
+                f'color:{muted};white-space:nowrap;">&#10004; Verified sender &middot; '
+                f'<b style="color:{s["text_color"]};letter-spacing:1px;">{{{{verification_code}}}}</b> &middot; '
+                f'<a href="{{{{verify_url}}}}" style="color:{s["accent"]};text-decoration:none;">check</a></span>',
+                f"font-size:{fs - 3}px;", "8px 0 0") + "{{/verification_code}}")
+        prefix = custom
         return ("{{#verification_code}}" + _cell(
             f'<span style="color:{muted};">{prefix}</span> '
             f'<b style="color:{s["text_color"]};letter-spacing:1px;">{{{{verification_code}}}}</b>',
@@ -620,6 +629,30 @@ def _rows(blocks: list[dict], s: dict, marks: bool = False) -> str:
     return "\n".join(out)
 
 
+def _media_width(blocks: list[dict]) -> int:
+    """The width a column of only pictures needs (logo, photo, image, social icons), or 0 if it holds anything else."""
+    if not blocks:
+        return 0
+    widest = 0
+    for b in blocks:
+        p, t = b["props"], b["type"]
+        if t == "logo":
+            w = number(p.get("width"), 120, 16, 300)
+        elif t == "image":
+            w = number(p.get("width"), 160, 16, 600)
+        elif t == "photo":
+            w = number(p.get("size"), 72, 40, 140) + 6
+        elif t == "social":
+            nets = [n for n in (p.get("networks") or ["linkedin", "twitter"]) if n in SOCIAL_NETWORKS]
+            w = len(nets) * (number(p.get("px"), ICON_PX.get(p.get("size"), 22), 12, 48) + 10)
+        elif t == "spacer":
+            continue
+        else:
+            return 0
+        widest = max(widest, w)
+    return widest
+
+
 def _cell_td(blocks: list[dict], s: dict, row: dict, i: int, first: bool, last: bool, marks: bool) -> str:
     col = row["columns"][i]
     style = f"padding:0 {0 if last else 16}px 0 {0 if first else 16}px;"
@@ -643,6 +676,12 @@ def _cell_td(blocks: list[dict], s: dict, row: dict, i: int, first: bool, last: 
         style += "width:1px;white-space:nowrap;"
     elif col["width"]:
         px = round(s["width"] * col["width"] / 100)
+        # A column holding only a logo, photo, picture or icons never gets wider than what it holds (22 Dec 2026):
+        # in Outlook a wide fixed column left the logo floating in empty space, far from the details.
+        need = _media_width(blocks)
+        if need:
+            inner = col.get("padding") or (12 if col.get("background") else 0)
+            px = min(px, need + 2 * inner + (0 if first else 16) + (0 if last else 16))
         width = f' width="{px}"'
         style += f"width:{px}px;"
     inner_align = f' align="{col["align"]}"' if col["align"] != "left" else ""
@@ -1035,6 +1074,13 @@ PREMIUM = (
     ("profile-basic", "Basic Corporate", "Profiles", "Company logo and essential details, no social icons"),
     ("profile-full", "Full Professional", "Profiles", "Logo, details, contact, social icons and branding"),
     ("profile-client", "Client-Specific", "Profiles", "Client logo and approved client designation, for that client only"),
+    # Signature Collection (22 Dec 2026): showpiece designs with stronger contrast, larger type and card layouts.
+    ("sig-aurora", "Aurora", "Signature Collection", "Dark card with a ringed photo, glowing role line and a light logo strip"),
+    ("sig-prestige", "Prestige", "Signature Collection", "Serif card: photo and logo on a tinted panel, refined details beside"),
+    ("sig-hero", "Hero Band", "Signature Collection", "Name and photo on a brand-colour band, details and logo below"),
+    ("sig-edge-luxe", "Edge Luxe", "Signature Collection", "Three-part card with a brand edge, booking button and logo panel"),
+    ("sig-glass", "Soft Glass", "Signature Collection", "Frosted brand-tinted card, rounded photo, icons and a call to action"),
+    ("sig-statement", "Statement", "Signature Collection", "Large spaced-capital name over a bold brand rule"),
 )
 # Which signature profile each starter makes (everything else is "full").
 PROFILE_KIND = {"profile-plain": "plain", "profile-basic": "basic", "profile-full": "full", "profile-client": "client"}
@@ -1383,6 +1429,83 @@ def premium(kind: str, brand: dict | None = None) -> dict | None:
                   (0, "contact", {"fields": ["phone", "mobile", "email", "website"], "label_color": A}),
                   (0, "address", {}), (0, "logo", {"width": 120, "space_above": 6})]),
             tail, font=SERIF)
+    # ---- Signature Collection (22 Dec 2026).
+    deep = "#0f172a"
+    if kind == "sig-aurora":
+        glow = tint(A, 0.55)
+        return design(
+            ({"background": deep, "radius": 12, "padding": 18, "columns": [{"valign": "middle"}, {"valign": "middle"}]},
+             [(0, "photo", {"size": 96, "ring": glow}),
+              (1, "name", {"size": 22, "color": "#ffffff"}),
+              (1, "title", {**caps, "show_department": False, "color": glow}),
+              (1, "text", {"text": "{{company}}", "color": "#94a3b8", "size": 12}), (1, "delegation", {}),
+              (1, "spacer", {"height": 8}),
+              (1, "contact", {"fields": ["phone", "email", "website"], "color": "#e2e8f0", "label_color": glow})]),
+            ({}, [(0, "spacer", {"height": 6})]),
+            ({"background": tint(A, 0.92), "radius": 12, "padding": 10,
+              "columns": [{"valign": "middle"}, {"valign": "middle", "align": "right"}]},
+             [(0, "logo", {"width": 110}),
+              (1, "social", {**soft_icons, "tile": "#ffffff", "networks": icons_all})]),
+            tail)
+    if kind == "sig-prestige":
+        return design(
+            ({"frame": LINE, "radius": 12,
+              "columns": [{"valign": "middle", "align": "center", "background": tint(A, 0.94), "padding": 18, "width": 32},
+                          {"valign": "middle", "padding": 20}]},
+             [(0, "photo", {"size": 100, "ring": A}), (0, "logo", {"width": 110, "space_above": 12}),
+              (1, "name", {"size": 24, "bold": False}),
+              (1, "title", {"italic": True, "show_department": False, "color": A, "size": 13}),
+              (1, "text", {"text": "{{company}}", **caps, "size": 10, "color": MUTED}), (1, "delegation", {}),
+              (1, "divider", {"color": A, "thickness": 1}),
+              (1, "contact", {**glyphs, "fields": ["phone", "mobile", "email", "website"]}),
+              (1, "social", {**soft_icons, "networks": ["linkedin", "twitter", "instagram"], "space_above": 4})]),
+            tail, font=SERIF)
+    if kind == "sig-hero":
+        return design(
+            ({"background": A, "radius": 12, "padding": 16, "columns": [{"valign": "middle"}, {"valign": "middle", "align": "right"}]},
+             [(0, "name", {"size": 23, "color": "#ffffff"}),
+              (0, "title", {**caps, "show_department": False, "color": tint(A, 0.78)}),
+              (0, "text", {"text": "{{company}}", "color": "#ffffff", "size": 12}), (0, "delegation", {}),
+              (1, "photo", {"size": 84, "ring": "#ffffff"})]),
+            ({"padding": 12, "columns": [{"valign": "middle"}, {"valign": "middle", "align": "right"}]},
+             [(0, "contact", {**glyphs, "fields": ["phone", "email", "website"]}),
+              (1, "logo", {"width": 112}), (1, "social", {**soft_icons, "networks": icons_all, "space_above": 6})]),
+            tail)
+    if kind == "sig-edge-luxe":
+        return design(
+            ({"frame": LINE, "edge": A, "edge_px": 6, "radius": 12,
+              "columns": [{"valign": "middle", "padding": 16}, {"valign": "middle", "padding": 16},
+                          {"valign": "middle", "align": "center", "background": tint(A, 0.93), "padding": 16, "width": 28}]},
+             [(0, "photo", {"size": 88, "shape": "rounded"}),
+              (1, "name", {"size": 20}), (1, "title", {**caps, "show_department": False, "color": A}), (1, "delegation", {}),
+              (1, "spacer", {"height": 6}), (1, "contact", labels),
+              (1, "button", {"label": "Book a meeting", "link_to": "booking", "style": "pill", "arrow": True, "space_above": 8}),
+              (2, "logo", {"width": 120}),
+              (2, "social", {**soft_icons, "tile": "#ffffff", "networks": icons_all, "space_above": 10})]),
+            tail)
+    if kind == "sig-glass":
+        return design(
+            ({"background": tint(A, 0.95), "frame": tint(A, 0.78), "radius": 14, "padding": 18,
+              "columns": [{"valign": "middle", "align": "center"}, {"valign": "middle"}]},
+             [(0, "photo", {"size": 96, "shape": "rounded", "ring": "#ffffff"}), (0, "logo", {"width": 104, "space_above": 12}),
+              (1, "name", {"size": 22}), (1, "title", {"show_department": False, "show_company": True, "color": A}),
+              (1, "delegation", {}),
+              (1, "divider", {"color": tint(A, 0.72), "thickness": 1}),
+              (1, "contact", {**glyphs, "fields": ["phone", "email", "website"]}),
+              (1, "social", {"style": "official", "frame": "circle", "tile": "#ffffff", "variant": "colour", "px": 22,
+                             "linkedin_from": "person", "networks": icons_all, "space_above": 4}),
+              (1, "button", {"label": "Visit our website", "link_to": "website", "style": "pill", "arrow": True})]),
+            tail)
+    if kind == "sig-statement":
+        return design(
+            ({}, [(0, "name", {"size": 26, "transform": "upper", "letter_spacing": 2}),
+                  (0, "title", {**caps, "show_department": False, "show_company": True, "color": A, "letter_spacing": 2}),
+                  (0, "delegation", {}),
+                  (0, "divider", {"color": A, "thickness": 4}),
+                  (0, "contact", {**glyphs, "fields": ["phone", "email", "website"], "inline": True, "separator": "dot"})]),
+            ({"top_rule": LINE, "top_rule_px": 1, "columns": [{"valign": "middle"}, {"valign": "middle", "align": "right"}]},
+             [(0, "logo", {"width": 120}), (1, "social", {**soft_icons, "networks": icons_all})]),
+            tail, width=520)
     return None
 
 
