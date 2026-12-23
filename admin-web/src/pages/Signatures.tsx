@@ -501,6 +501,12 @@ function SignatureDetails({ t, me, people: everyone, rules, score, canEdit, canA
     if (draftNewer && t.latest) render(t.latest.html).then(setDraft).catch(() => setDraft(""));
   }, [t, me.email, draftNewer]);
   const people = usage.data?.people ?? [];
+  const [test, setTest] = useState<{ busy?: boolean; ok?: string; error?: string }>({});
+  const sendTest = async () => {
+    setTest({ busy: true });
+    try { const r = await api<{ to: string }>(`/templates/${t.id}/test-email`, { method: "POST" }); setTest({ ok: `Sent to ${r.to}. Open it in Outlook to check.` }); }
+    catch (e) { setTest({ error: (e as Error).message }); }
+  };
   return (
     <Drawer title={t.name} onClose={onClose} width={760}
       footer={<div className="row tight">
@@ -508,6 +514,10 @@ function SignatureDetails({ t, me, people: everyone, rules, score, canEdit, canA
         {canAssign && <button className="secondary" onClick={onAssign}>Assign to people</button>}
         {canEdit && t.latest?.design && <button className="secondary" onClick={onDuplicate}>Duplicate</button>}
         <Link to={`/rules?template=${t.id}`} className="btn ghost">Rules</Link>
+        <button className="secondary" disabled={test.busy} onClick={sendTest}
+          title="Email this signature to yourself to see it in real Outlook">{test.busy ? "Sending…" : "Send a test to my inbox"}</button>
+        {test.ok && <span className="sub copy-ok" role="status">✓ {test.ok}</span>}
+        {test.error && <span className="note bad" role="alert">{test.error}</span>}
       </div>}>
       {t.description && <p className="sub" style={{ marginTop: 0 }}>{t.description}</p>}
       <dl className="facts">

@@ -1,5 +1,6 @@
 """Admin API: directory, templates, policies, Trust Center, audit log."""
 import csv
+from html import escape as _esc
 import io
 import json
 from datetime import datetime, timedelta, timezone
@@ -20,6 +21,7 @@ from ..models import (
     Employee,
     Campaign,
     MailboxPermission,
+    SentEmail,
     Setting,
     SignatureEvent,
     SignaturePolicy,
@@ -678,6 +680,36 @@ def preview_templates(body: PreviewsIn, db: Session = Depends(get_db), _: Employ
     for tid, v in versions.items():
         out[str(tid)] = _render_preview(db, PreviewIn(html=v.html, employee_email=e.email, with_extras=False), e, None, brand)
     return {"previews": out}
+
+
+@router.post("/templates/{template_id}/test-email")
+def send_test_email(template_id: int, db: Session = Depends(get_db), user: Employee = Depends(require_role(*READERS))):
+    """Email this signature (its newest version, filled in with your details) to your own inbox, so you can see
+    exactly how Outlook, Outlook on the web and your phone show it before anyone else gets it (23 Dec 2026)."""
+    from .. import mailer
+    t = db.get(Template, template_id) or _404()
+    v = db.get(TemplateVersion, t.live_version_id) if t.live_version_id else None
+    newest = db.scalar(select(TemplateVersion).where(TemplateVersion.template_id == t.id).order_by(TemplateVersion.number.desc()))
+    v = newest or v
+    if v is None:
+        raise HTTPException(409, "This signature has no version yet")
+    ms = mailer.status()
+    if not ms["configured"]:
+        raise HTTPException(409, ms["help"] or "Email sending isn't set up yet")
+    html = _render_preview(db, PreviewIn(html=v.html, employee_email=user.email), user, None, extras.get_brand(db))
+    intro = (f'<p style="font-family:Arial,sans-serif;font-size:14px;color:#1b2430;">This is a SignGuard test of '
+             f'<b>{_esc(t.name)}</b> (version {v.number}). Check how it looks in Outlook on your computer, in Outlook on the '
+             f'web and on your phone, in light and dark mode. The verification code below is a sample.</p><br>')
+    row = SentEmail(sender_email=user.email, recipients=user.email, subject=f"SignGuard test: {t.name}"[:300],
+                    body_html=intro + html, source="test", template_id=t.id, signature_name=t.name)
+    db.add(row)
+    db.flush()
+    mailer.deliver(row, user.entra_object_id)
+    audit.record(db, user.email, "template.test_email", "template", t.id, version=v.number, status=row.status)
+    db.commit()
+    if row.status != "sent":
+        raise HTTPException(502, row.error or "Microsoft didn't accept the test email")
+    return {"status": row.status, "to": user.email}
 
 
 def _render_preview(db: Session, body: "PreviewIn", e: Employee, owner: Employee | None, brand) -> str:

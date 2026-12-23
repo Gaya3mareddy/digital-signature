@@ -62,8 +62,34 @@ export default function Home({ me }: { me: Employee }) {
   ];
 
   return (
-    <Page title={`Home`} intro={`Signed in as ${me.name}. What needs a decision, and how far your rollout has got.`}>
+    <Page title={`Home`} intro={`Welcome back, ${me.name.split(" ")[0]}.`}>
       <ErrorNote error={s.error} />
+      {d && i && (() => {
+        // One headline and one next step (23 Dec 2026), before the detail below.
+        const people = i.directory.employees || d.employees;
+        const using = i.microsoft_365.addin_active_senders_7d ?? 0;
+        const next = items[0] ? { title: items[0].title, to: items[0].to, cta: items[0].cta }
+          : setup.find((x) => !x.done) ? { title: setup.find((x) => !x.done)!.title, to: setup.find((x) => !x.done)!.to, cta: "Start" } : null;
+        return (
+          <div className="home-hero">
+            <div className="home-hero-main">
+              <span className="home-hero-label">Signatures in real Outlook</span>
+              <span className="home-hero-value">{using} <small>of {people} people</small></span>
+              <span className="home-hero-bar"><span style={{ width: `${people ? Math.min(100, Math.round((using / people) * 100)) : 0}%` }} /></span>
+            </div>
+            <div className="home-hero-facts">
+              <div><strong>{d.signatures_today ?? 0}</strong><span>signed emails today</span></div>
+              <div><strong>{d.live_templates}</strong><span>live signatures</span></div>
+              <div><strong>{d.verifications_today}</strong><span>verifications today</span></div>
+            </div>
+            <div className="home-hero-next">
+              {next ? (<><span className="home-hero-label">Next step</span><span className="home-hero-next-title">{next.title}</span>
+                <Link to={next.to} className="btn small">{next.cta}</Link></>)
+                : <><span className="home-hero-label">All clear</span><span className="home-hero-next-title">Nothing needs a decision.</span></>}
+            </div>
+          </div>
+        );
+      })()}
       <div className="home-actions">
         {actions.map((a) => (
           <Link key={a.title} to={a.to} className="home-action">

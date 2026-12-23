@@ -81,17 +81,21 @@ export default function Occasions({ me }: { me: Employee }) {
   const cat = useCatalogue();
   const [params, setParams] = useSearchParams();
   const c = cat.data;
+  // Five tabs instead of seven (23 Dec 2026): People's dates sits under Calendar, Settings under Templates.
+  // Old links (?tab=dates, ?tab=settings) still open the right place.
   const tabs: [Tab, string, boolean][] = [
-    ["write", "Write a message", true], ["library", "Template library", true], ["auto", "Automatic", !!c?.can_manage],
-    ["calendar", "Calendar", !!c?.can_manage], ["dates", "People's dates", !!c?.can_manage],
-    ["mine", "My occasions", true], ["settings", "Settings", me.role === "admin"],
+    ["write", "Write a message", true], ["auto", "Automatic", !!c?.can_manage],
+    ["calendar", "Calendar and dates", !!c?.can_manage], ["library", "Templates", true],
+    ["mine", "My occasions", true],
   ];
-  const tab = (tabs.find(([k, , ok]) => ok && k === params.get("tab"))?.[0]) ?? "write";
+  const asked = params.get("tab");
+  const mapped = asked === "dates" ? "calendar" : asked === "settings" ? "library" : asked;
+  const tab = (tabs.find(([k, , ok]) => ok && k === mapped)?.[0]) ?? "write";
   const go = (t: Tab, extra: Record<string, string> = {}) => setParams({ tab: t, ...extra });
 
   return (
     <Page title="Occasions" wide
-      intro="Birthday, anniversary, festival and announcement emails: wording written for the occasion, a matching signature, and a preview before anything is sent. You always send the email yourself.">
+      intro="Birthday, anniversary, festival and announcement emails, with your signature and a preview before anything is sent.">
       <ErrorNote error={cat.error} />
       <nav className="tabs" role="tablist">
         {tabs.filter(([, , ok]) => ok).map(([k, label]) => (
@@ -101,12 +105,12 @@ export default function Occasions({ me }: { me: Employee }) {
       {!c ? <Skeleton lines={6} /> : (
         <>
           {tab === "write" && <Studio cat={c} me={me} />}
-          {tab === "library" && <Library cat={c} me={me} />}
+          {tab === "library" && <><Library cat={c} me={me} />
+            {me.role === "admin" && <section className="occ-sub" id="occasion-settings"><h2 className="occ-sub-head">Occasion settings</h2><Settings /></section>}</>}
           {tab === "auto" && c.can_manage && <AutoRules me={me} />}
-          {tab === "calendar" && c.can_manage && <Calendar cat={c} />}
-          {tab === "dates" && c.can_manage && <PeopleDates />}
+          {tab === "calendar" && c.can_manage && <><Calendar cat={c} />
+            <section className="occ-sub" id="peoples-dates"><h2 className="occ-sub-head">People's dates</h2><PeopleDates /></section></>}
           {tab === "mine" && <Mine onOpen={(id) => go("write", { schedule: String(id) })} />}
-          {tab === "settings" && me.role === "admin" && <Settings />}
         </>
       )}
     </Page>
