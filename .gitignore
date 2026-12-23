@@ -12,3 +12,7 @@ dist/
 *.key
 stage0-report.txt
 backend/static/
+
+_to_delete/
+Claude outputs/
+*.docx
