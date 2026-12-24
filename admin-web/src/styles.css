@@ -1184,3 +1184,4 @@ tbody tr:hover td { background: #f8faff; }
 .home-hero-next .btn { align-self: flex-start; background: #fff; color: #1e3a8a; box-shadow: none; }
 .home-hero-next .btn:hover { background: #e8efff; color: #1e3a8a; }
 @media (max-width: 900px) { .home-hero { grid-template-columns: 1fr; } .home-hero > div + div { border-left: 0; border-top: 1px solid rgba(255,255,255,.12); } }
+.client-preview .seg { margin-bottom: 8px; }

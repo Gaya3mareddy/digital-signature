@@ -53,6 +53,16 @@ def contact_icon(kind: str, color: str, size: int):
                     headers={**CACHE, "Cache-Control": "public, max-age=604800, immutable"})
 
 
+@router.get("/ornaments/{kind}/{c1}/{c2}/{w}x{h}.png", include_in_schema=False)
+def ornament(kind: str, c1: str, c2: str, w: int, h: int):
+    """Gradient or subtle pattern in two colours (ornaments.py). Public: email apps fetch it (24 Dec 2026)."""
+    from .. import ornaments
+    if kind not in ornaments.KINDS or not HEX6.match(c1) or not HEX6.match(c2) or not (4 <= w <= 900 and 2 <= h <= 400):
+        raise HTTPException(404, "Not found")
+    return Response(ornaments.png(kind, c1.lower(), c2.lower(), w, h), media_type="image/png",
+                    headers={**CACHE, "Cache-Control": "public, max-age=604800, immutable"})
+
+
 @router.get("/greetings/{occasion}/{color}.png", include_in_schema=False)
 def greeting_banner(occasion: str, color: str):
     """Occasion greeting banner in a brand colour (greetings.py). Public: email apps fetch it."""

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import Moveable from "react-moveable";
 import Selecto from "selecto";
 import { api, type BlockType, type Brand, type Design, type DesignBlock, type Employee, type FreeNode, type FreeformDesign } from "../api";
-import { BlockProps, BlockView, ColorInput, Field, InlineText, LABEL, num } from "./SignatureEditor";
+import { BlockProps, BlockView, ColorInput, Field, InlineText, LABEL, num, PATTERN_CHOICES, rowPaint } from "./SignatureEditor";
 
 /** Elements the freeform toolbox offers: type, name, default size, extra props. */
 type NodeType = FreeNode["type"];
@@ -702,8 +702,10 @@ function NodeView({ node: n, inScope, ...p }: NodeListProps & { node: FreeNode; 
     const look = kind === "line"
       ? (n.h > n.w ? { borderLeft: `${num(n.props.thickness, 1)}px solid ${String(n.props.color || "#c9d2dc")}`, height: "100%", width: 0 }
         : { borderTop: `${num(n.props.thickness, 1)}px solid ${String(n.props.color || "#c9d2dc")}`, height: 0, marginTop: Math.floor(n.h / 2) })
-      : { width: "100%", height: "100%", boxSizing: "border-box" as const, background: String(n.props.background || "transparent"),
+      : { width: "100%", height: "100%", boxSizing: "border-box" as const,
+          background: rowPaint({ background: String(n.props.background || ""), gradient: String(n.props.gradient || ""), pattern: String(n.props.pattern || ""), pattern_color: String(n.props.pattern_color || "") }, n.w, n.h) ?? "transparent",
           border: bw ? `${bw}px solid ${String(n.props.border_color || p.s.accent)}` : undefined,
+          borderLeft: n.props.edge && num(n.props.edge_px, 0) ? `${num(n.props.edge_px, 0)}px solid ${String(n.props.edge)}` : undefined,
           borderRadius: kind === "circle" ? "50%" : num(n.props.radius, 0) };
     return <div className={cls} data-ff={inScope ? n.id : undefined} style={style}><div style={look} />{tag}</div>;
   }
@@ -823,6 +825,13 @@ function BoxProps({ node, disabled, onChange, onEnter, onUngroup }: { node: Free
         {n("thickness", "Thickness (px)", 1, 12)}
       </> : node.type !== "group" && <>
         <Field label="Background"><ColorInput value={String(p.background ?? "")} fallback="#ffffff" disabled={disabled} onChange={(v) => onChange({ background: v }, "bg")} /></Field>
+        {!!p.background && <>
+          <Field label="Gradient to" hint="Blank for a solid colour. Classic Outlook shows the first colour."><ColorInput value={String(p.gradient ?? "")} fallback="#ffffff" disabled={disabled} onChange={(v) => onChange({ gradient: v }, "grad")} /></Field>
+          <Field label="Pattern"><select value={String(p.pattern ?? "")} disabled={disabled} onChange={(e) => onChange({ pattern: e.target.value })}>
+            {PATTERN_CHOICES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+          </select></Field>
+          {!!p.pattern && <Field label="Pattern colour"><ColorInput value={String(p.pattern_color ?? "")} fallback="#ffffff" disabled={disabled} onChange={(v) => onChange({ pattern_color: v }, "pc")} /></Field>}
+        </>}
         <div className="pp-pair">{n("border_width", "Border (px)", 0, 12)}{node.type !== "shape" || p.shape !== "circle" ? n("radius", "Corners (px)", 0, 200) : null}</div>
         {num(p.border_width, 0) > 0 && <Field label="Border colour"><ColorInput value={String(p.border_color ?? "")} fallback="#2878d0" disabled={disabled} onChange={(v) => onChange({ border_color: v }, "bc")} /></Field>}
         {node.type === "container" && n("padding", "Inner space (px)", 0, 40)}

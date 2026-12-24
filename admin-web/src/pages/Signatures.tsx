@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, fmt, type AiVariant, type Design, type Employee } from "../api";
-import { Badge, Drawer, ErrorNote, Page, ScoreBadge, SignaturePreview, SignatureThumb, StateBadge, useLoad } from "../ui";
+import { Badge, ClientPreview, Drawer, ErrorNote, Page, ScoreBadge, SignaturePreview, SignatureThumb, StateBadge, useLoad } from "../ui";
 import AssignDialog from "./Assign";
 import { KINDS, KindBadge, type Kind } from "../profiles";
 import { CopyActions, CopyMenu } from "../CopyActions";
@@ -249,8 +249,9 @@ type Start = "layout" | "ai" | "copy";
 
 // The designs shown first: tested, distinctive and suitable for most companies (23 Dec 2026).
 // Every other design stays one click away under "Show all designs".
-const CURATED = ["sig-prestige", "sig-edge-luxe", "sig-glass", "sig-hero", "sig-statement", "exec-classic",
-  "card-photo", "min-line", "profile-full", "profile-basic", "profile-plain", "profile-client"];
+const CURATED = ["ex-monarch", "dk-obsidian", "sp-diagonal", "ga-card", "tc-gridline", "ge-corner", "ge-arcs", "mp-signature",
+  "dk-nightline", "tc-circuit", "di-qr", "ga-bars", "col-header-footer", "col-split", "profile-full", "profile-basic",
+  "profile-plain", "profile-client", "cl-cobrand"];
 
 function NewSignature({ me, start, templates, onClose, onCreated }: {
   me: Employee; start: Start; templates: TemplateRow[]; onClose: () => void; onCreated: (id: number) => void;
@@ -532,7 +533,7 @@ function SignatureDetails({ t, me, people: everyone, rules, score, canEdit, canA
       <div className="section">
         <h3>{draftNewer ? "Live now" : "Preview"} <span className="sub">as {me.name} would send it</span></h3>
         {t.live_html ? (live === null ? <p className="sub">Loading…</p> : <>
-          <SignaturePreview html={live} height={240} />
+          <ClientPreview html={live} height={260} />
           <CopyActions signatureHtml={live} name={t.name} small plain={t.kind === "plain"} />
           <div className="row tight" style={{ marginTop: 8 }}>
             <DownloadMenu name={t.name} formats={["htm", "outlook", "html", "txt", "json"]}

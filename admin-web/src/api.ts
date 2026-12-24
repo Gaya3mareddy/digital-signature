@@ -214,6 +214,10 @@ export interface DesignColumn {
   background?: string;
   /** Space inside the column, in px (0: the usual gap between columns). */
   padding?: number;
+  /** A gradient from the panel colour to this colour ("#rrggbb"), or a subtle pattern (24 Dec 2026). */
+  gradient?: string;
+  pattern?: string;
+  pattern_color?: string;
 }
 
 export interface DesignRow {
@@ -230,6 +234,15 @@ export interface DesignRow {
   radius?: number;
   edge?: string;
   edge_px?: number;
+  /** A gradient from the background to this colour, or a subtle pattern over it (24 Dec 2026). */
+  gradient?: string;
+  pattern?: string;
+  pattern_color?: string;
+  /** A line along the top of the row: colour and thickness. */
+  top_rule?: string;
+  top_rule_px?: number;
+  divider_color?: string;
+  divider_px?: number;
 }
 
 export interface DesignSettings {

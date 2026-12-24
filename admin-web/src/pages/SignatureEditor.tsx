@@ -99,6 +99,21 @@ function useHistory(initial: AnyDesign | null) {
 type Mode = "design" | "html" | "history" | "preview";
 interface Version { id: number; number: number; status: string; created_by: string; created_at: string; decided_by: string | null; decided_at: string | null; note?: string }
 
+/** Background patterns a row can carry (drawn by the server as pictures; 24 Dec 2026). */
+export const PATTERN_CHOICES: [string, string][] = [["", "None"], ["dots", "Dots"], ["grid", "Fine grid"], ["stripes", "Diagonal lines"],
+  ["chevrons", "Chevrons"], ["waves", "Waves"], ["circuit", "Circuit"], ["hex", "Hexagons"], ["arcs", "Arcs"], ["corner", "Corner accent"]];
+
+/** How the editor canvas shows a row's colour: solid, gradient, or the pattern picture the email will carry. */
+export function rowPaint(row: { background?: string; gradient?: string; pattern?: string; pattern_color?: string }, w = 560, h = 200): string | undefined {
+  if (!row.background) return undefined;
+  if (row.gradient) return `linear-gradient(110deg, ${row.background}, ${row.gradient})`;
+  if (row.pattern) {
+    const c2 = (row.pattern_color || "#ffffff").slice(1);
+    return `${row.background} url('/ornaments/${row.pattern}/${row.background.slice(1)}/${c2}/${Math.max(4, Math.min(900, Math.round(w)))}x${Math.max(2, Math.min(400, Math.round(h)))}.png') center/cover no-repeat`;
+  }
+  return row.background;
+}
+
 export default function SignatureEditor({ me }: { me: Employee }) {
   const [ask, confirmDialog] = useConfirm();
   const { id } = useParams();
@@ -312,7 +327,26 @@ export default function SignatureEditor({ me }: { me: Employee }) {
         const el = root.querySelector<HTMLElement>(`[data-row="${row.id}"]`);
         if (!el) continue;
         const rb = box(el);
-        if (row.background) nodes.push({ id: `bg-${row.id}`, type: "shape", ...rb, rot: 0, z: z++, props: { shape: "rect", background: row.background } });
+        // The row's card (24 Dec 2026): colour, gradient or pattern, frame, rounded corners and coloured edge all
+        // carry over, so a coloured design stays coloured in the canvas and in the email.
+        const outer = (e: HTMLElement) => { const r = e.getBoundingClientRect(); return { x: Math.round(r.left - base.left), y: Math.round(r.top - base.top), w: Math.round(r.width), h: Math.round(r.height) }; };
+        if (row.background || row.frame || row.edge) {
+          nodes.push({ id: `bg-${row.id}`, type: "shape", ...outer(el), rot: 0, z: z++, props: {
+            shape: "rect", background: row.background ?? "", gradient: row.gradient ?? "", pattern: row.pattern ?? "", pattern_color: row.pattern_color ?? "",
+            radius: row.radius ?? 0, border_width: row.frame ? 1 : 0, border_color: row.frame ?? "", edge: row.edge ?? "", edge_px: row.edge ? (row.edge_px ?? 4) : 0 } });
+        }
+        if (row.top_rule) {
+          const o = outer(el);
+          nodes.push({ id: `rule-${row.id}`, type: "shape", x: o.x, y: o.y, w: o.w, h: Math.max(1, row.top_rule_px ?? 3), rot: 0, z: z++,
+            props: { shape: "rect", background: row.top_rule } });
+        }
+        [...el.querySelectorAll<HTMLElement>(".cv-cell")].forEach((cell, i) => {
+          const c = row.columns[i];
+          const ro = outer(cell.parentElement ?? el), co = outer(cell);
+          // A panel fills the full height of the columns, as its table cell does in the email.
+          if (c?.background) nodes.push({ id: `panel-${row.id}-${i}`, type: "shape", x: co.x, w: co.w, y: ro.y, h: ro.h, rot: 0, z: z++, props: {
+            shape: "rect", background: c.background, gradient: c.gradient ?? "", pattern: c.pattern ?? "", pattern_color: c.pattern_color ?? "" } });
+        });
         if (row.divider) {
           // The line between columns becomes a thin shape of the same colour.
           [...el.querySelectorAll<HTMLElement>(".cv-cell")].slice(0, -1).forEach((c, i) => {
@@ -957,7 +991,7 @@ function Canvas({ design, brand, person, selected, selectedRow, readOnly: allRea
         <div className="cv-sig" style={{ fontFamily: s.font, fontSize: s.font_size, color: s.text_color, maxWidth: s.width }}>
           {s.rows.map((row, ri) => (
             <div key={row.id} data-row={row.id} className={`cv-row ${selectedRow === row.id ? "sel" : ""}`}
-              style={{ background: row.background || undefined, padding: row.padding ? `${14 + row.padding}px ${10 + row.padding}px ${4 + row.padding}px` : undefined,
+              style={{ background: rowPaint(row), padding: row.padding ? `${14 + row.padding}px ${10 + row.padding}px ${4 + row.padding}px` : undefined,
                 border: row.frame ? `1px solid ${row.frame}` : undefined, borderLeft: row.edge ? `${row.edge_px ?? 4}px solid ${row.edge}` : undefined,
                 borderRadius: row.radius && (row.frame || row.edge || row.background) ? row.radius : undefined, overflow: row.radius ? "hidden" : undefined }}
               onClick={(e) => { e.stopPropagation(); onSelectRow(row.id); }}>
@@ -972,7 +1006,7 @@ function Canvas({ design, brand, person, selected, selectedRow, readOnly: allRea
                       flex: c.width ? `0 0 ${c.width}%` : "1 1 0", alignSelf: VALIGN[c.valign], textAlign: c.align,
                       borderRight: row.divider && ci < row.columns.length - 1 ? `2px solid ${s.accent}` : undefined,
                       paddingRight: ci < row.columns.length - 1 ? 16 : 0, paddingLeft: ci > 0 ? 16 : 0,
-                      ...(c.background || c.padding ? { background: c.background || undefined, padding: `${c.padding || 12}px ${(c.padding || 12) + 4}px` } : {}),
+                      ...(c.background || c.padding ? { background: rowPaint(c), padding: `${c.padding || 12}px ${(c.padding || 12) + 4}px` } : {}),
                     }}>
                     {column(row, ci)}
                     {!readOnly && ci < row.columns.length - 1 && (
@@ -1259,6 +1293,15 @@ function RowProps({ row, index, count, disabled, onChange, onMove, onAddBelow, o
       </Field>
       {n > 1 && <label className="check"><input type="checkbox" checked={row.divider} disabled={disabled} onChange={(e) => onChange({ divider: e.target.checked })} /> Line between columns</label>}
       <Field label="Background"><ColorInput value={row.background ?? ""} fallback="#ffffff" disabled={disabled} onChange={(v) => onChange({ background: v }, "bg")} /></Field>
+      {row.background && <>
+        <Field label="Gradient to" hint="Blends the background into this colour; empty for a solid colour. Classic Outlook shows the solid colour.">
+          <ColorInput value={row.gradient ?? ""} fallback="#4f46e5" disabled={disabled} onChange={(v) => onChange({ gradient: v, pattern: v ? "" : row.pattern }, "grad")} /></Field>
+        <Field label="Pattern" hint="A subtle pattern over the background">
+          <select value={row.pattern ?? ""} disabled={disabled} onChange={(e) => onChange({ pattern: e.target.value, gradient: e.target.value ? "" : row.gradient }, "pat")}>
+            {PATTERN_CHOICES.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+          </select></Field>
+        {row.pattern && <Field label="Pattern colour"><ColorInput value={row.pattern_color ?? ""} fallback="#ffffff" disabled={disabled} onChange={(v) => onChange({ pattern_color: v }, "patc")} /></Field>}
+      </>}
       <Field label="Inner space (px)"><input type="number" min={0} max={32} value={row.padding ?? 0} disabled={disabled} onChange={(e) => onChange({ padding: Number(e.target.value) }, "pad")} /></Field>
       <Field label="Card frame" hint="A thin line around the row; empty for none"><ColorInput value={row.frame ?? ""} fallback="#dde3ea" disabled={disabled} onChange={(v) => onChange({ frame: v }, "frame")} /></Field>
       <Field label="Rounded corners (px)" hint="Classic Outlook for Windows shows them square"><input type="number" min={0} max={16} value={row.radius ?? 0} disabled={disabled} onChange={(e) => onChange({ radius: Number(e.target.value) }, "radius")} /></Field>

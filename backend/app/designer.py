@@ -160,6 +160,10 @@ def _row(r: Any, i: int) -> dict:
             # Added 9 Dec 2026: a tinted panel (background) with its own inner space, e.g. the logo side of a card.
             "background": color(c.get("background"), ""),
             "padding": number(c.get("padding"), 0, 0, 32),
+            # Added 24 Dec 2026: a gradient (to this second colour) or a subtle pattern over the panel colour.
+            "gradient": color(c.get("gradient"), ""),
+            "pattern": c.get("pattern") if c.get("pattern") in PATTERNS else "",
+            "pattern_color": color(c.get("pattern_color"), ""),
         })
     return {"id": str(r.get("id") or f"r{i + 1}")[:40], "columns": columns, "divider": bool(r.get("divider", False)),
             "background": color(r.get("background"), ""), "padding": number(r.get("padding"), 0, 0, 32),
@@ -169,7 +173,32 @@ def _row(r: Any, i: int) -> dict:
             # Added 9 Dec 2026: a card. A thin frame around the row, rounded corners, and a coloured left edge.
             # Classic Outlook for Windows draws the corners square; everything else keeps them.
             "frame": color(r.get("frame"), ""), "radius": number(r.get("radius"), 0, 0, 16),
-            "edge": color(r.get("edge"), ""), "edge_px": number(r.get("edge_px"), 4, 1, 8)}
+            "edge": color(r.get("edge"), ""), "edge_px": number(r.get("edge_px"), 4, 1, 8),
+            # Added 24 Dec 2026: a gradient to a second colour, or a subtle pattern, over the row's background.
+            "gradient": color(r.get("gradient"), ""),
+            "pattern": r.get("pattern") if r.get("pattern") in PATTERNS else "",
+            "pattern_color": color(r.get("pattern_color"), "")}
+
+
+# Background patterns a row or panel may carry (drawn by ornaments.py). Gradients use "gradient".
+PATTERNS = ("stripes", "dots", "grid", "chevrons", "waves", "circuit", "corner", "arcs", "hex")
+
+
+def _paint(bg: str, gradient: str, pattern: str, pattern_color: str, w: int, h: int) -> tuple[str, str]:
+    """HTML attribute and CSS for a coloured area with an optional gradient or pattern picture over it.
+    The plain colour stays underneath (bgcolor and background-color), so classic Outlook, which ignores
+    background pictures, still shows the brand colour."""
+    if not bg:
+        return "", ""
+    from .config import settings
+    attr, css = f' bgcolor="{bg}"', f"background-color:{bg};"
+    if gradient or pattern:
+        kind = "diagonal" if gradient and not pattern else pattern
+        c2 = (gradient or pattern_color or "#ffffff")[1:].lower()
+        url = f"{settings.base_url}/ornaments/{kind}/{bg[1:].lower()}/{c2}/{max(4, min(900, w))}x{max(2, min(400, h))}.png"
+        attr += f' background="{url}"'
+        css += f"background-image:url('{url}');background-size:cover;background-position:center;background-repeat:no-repeat;"
+    return attr, css
 
 
 def _legacy_rows(layout: str, divider: bool, blocks: list) -> tuple[list[dict], list[tuple[str, int]]]:
@@ -438,7 +467,7 @@ def render_block(b: dict, s: dict) -> str:
         src = safe_url(p.get("src"))
         if not src:
             return ""  # nothing uploaded yet
-        width = number(p.get("width"), 160, 16, 600)
+        width = number(p.get("width"), 160, 4, 600)
         radius = number(p.get("radius"), 0, 0, 50)
         img = (f'<img src="{src}" width="{width}" alt="{esc(p.get("alt") or "")}" '
                f'style="display:block;border:0;width:{width}px;max-width:100%;height:auto;'
@@ -639,7 +668,7 @@ def _media_width(blocks: list[dict]) -> int:
         if t == "logo":
             w = number(p.get("width"), 120, 16, 300)
         elif t == "image":
-            w = number(p.get("width"), 160, 16, 600)
+            w = number(p.get("width"), 160, 4, 600)
         elif t == "photo":
             w = number(p.get("size"), 72, 40, 140) + 6
         elif t == "social":
@@ -661,8 +690,9 @@ def _cell_td(blocks: list[dict], s: dict, row: dict, i: int, first: bool, last: 
         style = f"padding:{p}px {p + 4}px;"
     bg_attr = ""
     if col.get("background"):
-        bg_attr = f' bgcolor="{col["background"]}"'
-        style += f'background:{col["background"]};'
+        pw = round(s["width"] * col["width"] / 100) if col["width"] else 200
+        bg_attr, paint = _paint(col["background"], col.get("gradient", ""), col.get("pattern", ""), col.get("pattern_color", ""), pw, 220)
+        style += paint
         r = max(0, row.get("radius", 0) - 1)
         if r:
             style += f"border-radius:{r if first else 0}px {r if last else 0}px {r if last else 0}px {r if first else 0}px;"
@@ -713,8 +743,9 @@ def compile_design(design: Any, marks: bool = False) -> str:
         if not filled:
             continue
         tds = "".join(_cell_td(cells[i], s, row, i, k == 0, k == len(filled) - 1, marks) for k, i in enumerate(filled))
-        bg = f' bgcolor="{row["background"]}"' if row["background"] else ""
-        box = (f'padding:{row["padding"]}px;' if row["padding"] else "") + (f'background:{row["background"]};' if row["background"] else "")
+        bg, paint = _paint(row["background"], row.get("gradient", ""), row.get("pattern", ""),
+                           row.get("pattern_color", ""), s["width"], 200)
+        box = (f'padding:{row["padding"]}px;' if row["padding"] else "") + paint
         if row["top_rule"]:
             box += f'border-top:{row["top_rule_px"]}px solid {row["top_rule"]};'
             if not row["padding"]:
@@ -1081,6 +1112,54 @@ PREMIUM = (
     ("sig-edge-luxe", "Edge Luxe", "Signature Collection", "Three-part card with a brand edge, booking button and logo panel"),
     ("sig-glass", "Soft Glass", "Signature Collection", "Frosted brand-tinted card, rounded photo, icons and a call to action"),
     ("sig-statement", "Statement", "Signature Collection", "Large spaced-capital name over a bold brand rule"),
+    # White Collection (23 Dec 2026): white backgrounds only, so they read the same in light and dark Outlook.
+    ("wh-centered", "Centered", "White Collection", "Logo on top, everything centred, icons below"),
+    ("wh-edge-photo", "Edge Photo", "White Collection", "Brand edge on the left, round photo, details and a logo footer"),
+    ("wh-two-column", "Two Column", "White Collection", "Name and logo on top, contact details in two tidy columns"),
+    ("wh-outline-card", "Outline Card", "White Collection", "Thin outlined card with a rounded photo and icons"),
+    ("wh-serif-classic", "Serif Classic", "White Collection", "Serif name, italic title, lettered contact lines, logo right"),
+    ("wh-accent-name", "Accent Name", "White Collection", "Name in the brand colour over a short rule, logo beside"),
+    ("wh-logo-band", "Logo Band", "White Collection", "Details on top, a white logo band with icons under a fine line"),
+    ("wh-compact", "Compact", "White Collection", "Two short lines for replies and forwards"),
+    # Colour Collection (24 Dec 2026): solid colour backgrounds that Outlook keeps (bgcolor on every coloured cell),
+    # with the logo on its own white tile so it stays readable.
+    ("col-brand-card", "Brand Card", "Colour Collection", "Whole card in your brand colour, white text, logo on a white tile"),
+    ("col-split", "Split Colour", "Colour Collection", "Brand-colour panel with photo and name, details on white beside it"),
+    ("col-header-footer", "Header & Footer", "Colour Collection", "Brand header with your name, details, and a tinted logo footer"),
+    ("col-tint-card", "Tinted Card", "Colour Collection", "Soft brand-tint card with a strong edge and a button"),
+    ("col-footer-band", "Footer Band", "Colour Collection", "Clean details over a brand-colour band with website and icons"),
+    ("col-midnight", "Midnight", "Colour Collection", "Deep navy card with bright accents and a white logo tile"),
+    ("col-pastel", "Pastel", "Colour Collection", "Light pastel card, rounded photo, coloured icons"),
+    ("col-ribbon", "Ribbon", "Colour Collection", "Tinted name ribbon with a brand edge, details below"),
+    # ===== Premium Studio collections (24 Dec 2026): nine collections of distinct compositions. Coloured areas
+    # keep a plain colour underneath; gradients and patterns are hosted pictures (ornaments.py), so every app
+    # shows at least the brand colour, and the newer apps show the full design.
+    ("ex-monarch", "Monarch", "Executive", "Ringed portrait, serif name, a gradient rule and a logo footer"),
+    ("ex-boardroom", "Boardroom", "Executive", "Spaced-capital name over three balanced columns and a tinted logo panel"),
+    ("ex-ledger", "Ledger", "Executive", "Logo column, fine divider and a precise lettered contact table"),
+    ("mp-whisper", "Whisper", "Minimal Premium", "Light name, a short gradient underline and one quiet contact line"),
+    ("mp-air", "Air", "Minimal Premium", "Generous white space, hairline divider, small logo"),
+    ("mp-signature", "Signature Line", "Minimal Premium", "Name, a slim gradient line and details, logo to the right"),
+    ("dk-obsidian", "Obsidian", "Dark Corporate", "Deep navy card with a faint hexagon pattern and a white logo tile"),
+    ("dk-graphite", "Graphite", "Dark Corporate", "Charcoal card on a fine grid with a brand edge and white icons"),
+    ("dk-nightline", "Nightline", "Dark Corporate", "Navy name bar over a clean white details section"),
+    ("tc-circuit", "Circuit", "Modern Technology", "Light card with a soft circuit pattern and a demo button"),
+    ("tc-gridline", "Gridline", "Modern Technology", "Logo on a blueprint-grid panel beside sharp details"),
+    ("tc-pulse", "Pulse", "Modern Technology", "Gradient wave strip under a bold name and icon row"),
+    ("sp-diagonal", "Diagonal Split", "Split Panel", "Gradient panel with portrait and name, details on white"),
+    ("sp-tri", "Tri Panel", "Split Panel", "Logo panel, details, and a brand-colour icon panel side by side"),
+    ("sp-chevron", "Chevron Band", "Split Panel", "Narrow chevron-patterned brand band beside the details"),
+    ("ge-corner", "Corner", "Geometric", "White card with a bold triangular brand accent in the corner"),
+    ("ge-arcs", "Arcs", "Geometric", "Concentric arcs behind the logo, details beside"),
+    ("ge-hex", "Hex Strip", "Geometric", "Details over a slim hexagon-patterned brand strip"),
+    ("ga-bars", "Gradient Bars", "Gradient Accent", "Gradient bars above and below a clean layout"),
+    ("ga-card", "Gradient Card", "Gradient Accent", "Full gradient card, white text, logo on a white tile"),
+    ("ga-edge", "Gradient Edge", "Gradient Accent", "A vertical gradient edge beside portrait and details"),
+    ("di-qr", "Contact QR", "Digital Identity", "Details with a scannable contact card QR code"),
+    ("di-verified", "Verified Identity", "Digital Identity", "Verification front and centre for trusted outside email"),
+    ("di-booking", "Booking", "Digital Identity", "Portrait, name and clear meeting and website actions"),
+    ("cl-cobrand", "Co-brand", "Client-Specific", "Your logo and the client's logo side by side, client designation"),
+    ("cl-assignment", "Assignment Ribbon", "Client-Specific", "Client logo panel with an 'On assignment from' ribbon"),
 )
 # Which signature profile each starter makes (everything else is "full").
 PROFILE_KIND = {"profile-plain": "plain", "profile-basic": "basic", "profile-full": "full", "profile-client": "client"}
@@ -1506,6 +1585,472 @@ def premium(kind: str, brand: dict | None = None) -> dict | None:
             ({"top_rule": LINE, "top_rule_px": 1, "columns": [{"valign": "middle"}, {"valign": "middle", "align": "right"}]},
              [(0, "logo", {"width": 120}), (1, "social", {**soft_icons, "networks": icons_all})]),
             tail, width=520)
+    # ---- White Collection (23 Dec 2026): white background, colour only in text, lines and icons.
+    if kind == "wh-centered":
+        c = {"align": "center"}
+        return design(
+            ({"columns": [{"align": "center"}]},
+             [(0, "logo", {"width": 120, **c}), (0, "spacer", {"height": 10}),
+              (0, "name", {"size": 21, **c}), (0, "title", {**caps, "show_department": False, "color": A, **c}),
+              (0, "delegation", c), (0, "spacer", {"height": 8}),
+              (0, "contact", {**glyphs, "fields": ["phone", "email", "website"], "inline": True, "separator": "dot", **c}),
+              (0, "social", {**soft_icons, "networks": icons_all, "space_above": 6, **c})]),
+            tail, width=480)
+    if kind == "wh-edge-photo":
+        return design(
+            ({"edge": A, "edge_px": 4, "padding": 4, "columns": [{"valign": "middle", "padding": 12}, {"valign": "middle", "padding": 12}]},
+             [(0, "photo", {"size": 84, "ring": tint(A, 0.6)}),
+              (1, "name", {"size": 20}), (1, "title", {"show_department": False, "show_company": True, "color": A}),
+              (1, "delegation", {}), (1, "spacer", {"height": 6}),
+              (1, "contact", {**glyphs, "fields": ["phone", "mobile", "email", "website"]})]),
+            ({"top_rule": LINE, "top_rule_px": 1, "columns": [{"valign": "middle"}, {"valign": "middle", "align": "right"}]},
+             [(0, "logo", {"width": 110}), (1, "social", {**soft_icons, "networks": icons_all})]),
+            tail)
+    if kind == "wh-two-column":
+        return design(
+            ({"columns": [{"valign": "bottom"}, {"valign": "bottom", "align": "right"}]},
+             [(0, "name", {"size": 21}), (0, "title", {**caps, "show_department": False, "show_company": True, "color": A}),
+              (0, "delegation", {}), (1, "logo", {"width": 116})]),
+            ({"top_rule": A, "top_rule_px": 2, "columns": [{"valign": "top"}, {"valign": "top"}]},
+             [(0, "contact", {**glyphs, "fields": ["phone", "mobile"]}),
+              (1, "contact", {**glyphs, "fields": ["email", "website"]})]),
+            ({}, [(0, "social", {**soft_icons, "networks": icons_all})]),
+            tail)
+    if kind == "wh-outline-card":
+        return design(
+            ({"frame": LINE, "radius": 12, "padding": 16, "columns": [{"valign": "middle"}, {"valign": "middle"}]},
+             [(0, "photo", {"size": 88, "shape": "rounded"}),
+              (1, "name", {"size": 20}), (1, "title", {"show_department": False, "show_company": True, "color": A}),
+              (1, "delegation", {}), (1, "divider", {"color": LINE, "thickness": 1}),
+              (1, "contact", {**glyphs, "fields": ["phone", "email", "website"]}),
+              (1, "social", {"style": "official", "frame": "circle", "variant": "colour", "px": 22, "linkedin_from": "person",
+                             "networks": icons_all, "space_above": 4})]),
+            tail)
+    if kind == "wh-serif-classic":
+        return design(
+            ({"columns": [{"valign": "top"}, {"valign": "top", "align": "right"}]},
+             [(0, "name", {"size": 23, "bold": False}),
+              (0, "title", {"italic": True, "show_department": False, "color": A, "size": 13}),
+              (0, "text", {"text": "{{company}}", **caps, "size": 10, "color": MUTED}), (0, "delegation", {}),
+              (0, "divider", {"color": A, "thickness": 1}),
+              (0, "contact", {**labels, "fields": ["phone", "mobile", "email", "website"]}),
+              (1, "logo", {"width": 110}), (1, "social", {**soft_icons, "networks": ["linkedin", "twitter"], "space_above": 10})]),
+            tail, font=SERIF)
+    if kind == "wh-accent-name":
+        return design(
+            ({"columns": [{"valign": "middle"}, {"valign": "middle", "align": "right"}]},
+             [(0, "name", {"size": 22, "color": A}), (0, "title", {"show_department": False, "show_company": True}),
+              (0, "delegation", {}), (0, "divider", {"color": A, "thickness": 3}),
+              (0, "contact", {**glyphs, "fields": ["phone", "email", "website"], "inline": True, "separator": "dot"}),
+              (0, "social", {**soft_icons, "networks": icons_all, "space_above": 4}),
+              (1, "logo", {"width": 120})]),
+            tail, width=560)
+    if kind == "wh-logo-band":
+        return design(
+            ({}, [(0, "name", {"size": 20}), (0, "title", {**caps, "show_department": False, "color": A}), (0, "delegation", {}),
+                  (0, "spacer", {"height": 4}),
+                  (0, "contact", {**glyphs, "fields": ["phone", "email", "website"], "inline": True, "separator": "dot"})]),
+            ({"top_rule": LINE, "top_rule_px": 1, "padding": 8, "columns": [{"valign": "middle"}, {"valign": "middle", "align": "right"}]},
+             [(0, "logo", {"width": 130}), (1, "social", {**soft_icons, "networks": icons_all})]),
+            tail)
+    if kind == "wh-compact":
+        return design(
+            ({}, [(0, "name", {"size": 15}),
+                  (0, "title", {"show_department": False, "show_company": True, "color": A, "size": 12}),
+                  (0, "delegation", {}),
+                  (0, "contact", {"fields": ["phone", "email"], "inline": True, "separator": "bar", "label_color": A})]),
+            tail, width=440)
+    # ---- Colour Collection (24 Dec 2026).
+    white_icons = {"style": "official", "variant": "white", "px": 22, "linkedin_from": "person"}
+    on_colour = {"color": "#ffffff", "label_color": tint(A, 0.7)}
+    navy = "#0f1f3a"
+    if kind == "col-brand-card":
+        return design(
+            ({"background": A, "radius": 14, "padding": 18,
+              "columns": [{"valign": "middle"}, {"valign": "middle"}, {"valign": "middle", "align": "center", "background": "#ffffff", "padding": 12, "width": 26}]},
+             [(0, "photo", {"size": 88, "ring": "#ffffff"}),
+              (1, "name", {"size": 21, "color": "#ffffff"}),
+              (1, "title", {**caps, "show_department": False, "color": tint(A, 0.75)}),
+              (1, "delegation", {}), (1, "spacer", {"height": 6}),
+              (1, "contact", {**on_colour, "fields": ["phone", "email", "website"]}),
+              (1, "social", {**white_icons, "networks": icons_all, "space_above": 6}),
+              (2, "logo", {"width": 110})]),
+            tail)
+    if kind == "col-split":
+        return design(
+            ({"radius": 12, "frame": LINE,
+              "columns": [{"valign": "middle", "align": "center", "background": A, "padding": 18, "width": 38},
+                          {"valign": "middle", "padding": 18}]},
+             [(0, "photo", {"size": 84, "ring": "#ffffff"}), (0, "spacer", {"height": 8}),
+              (0, "name", {"size": 18, "color": "#ffffff", "align": "center"}),
+              (0, "title", {"show_department": False, "color": tint(A, 0.78), "size": 12, "align": "center"}),
+              (1, "logo", {"width": 112}), (1, "spacer", {"height": 8}), (1, "delegation", {}),
+              (1, "contact", {**glyphs, "fields": ["phone", "mobile", "email", "website"]}),
+              (1, "social", {**soft_icons, "networks": icons_all, "space_above": 6})]),
+            tail)
+    if kind == "col-header-footer":
+        return design(
+            ({"background": A, "radius": 12, "padding": 14},
+             [(0, "name", {"size": 21, "color": "#ffffff"}),
+              (0, "title", {**caps, "show_department": False, "show_company": True, "color": tint(A, 0.78)}),
+              (0, "delegation", {})]),
+            ({"padding": 12}, [(0, "contact", {**glyphs, "fields": ["phone", "email", "website"], "inline": True, "separator": "dot"})]),
+            ({"background": tint(A, 0.9), "radius": 12, "padding": 10,
+              "columns": [{"valign": "middle"}, {"valign": "middle", "align": "right"}]},
+             [(0, "logo", {"width": 112}), (1, "social", {**soft_icons, "tile": "#ffffff", "networks": icons_all})]),
+            tail)
+    if kind == "col-tint-card":
+        return design(
+            ({"background": tint(A, 0.9), "edge": A, "edge_px": 6, "radius": 12, "padding": 16,
+              "columns": [{"valign": "middle"}, {"valign": "middle"}, {"valign": "top", "align": "right"}]},
+             [(0, "photo", {"size": 86, "ring": "#ffffff"}),
+              (1, "name", {"size": 20}), (1, "title", {**caps, "show_department": False, "color": A}),
+              (1, "delegation", {}), (1, "spacer", {"height": 6}),
+              (1, "contact", {**glyphs, "fields": ["phone", "email", "website"]}),
+              (1, "button", {"label": "Book a meeting", "link_to": "booking", "style": "filled", "arrow": True, "space_above": 8}),
+              (2, "logo", {"width": 96})]),
+            tail)
+    if kind == "col-footer-band":
+        return design(
+            ({"columns": [{"valign": "middle"}, {"valign": "middle", "align": "right"}]},
+             [(0, "name", {"size": 21}), (0, "title", {**caps, "show_department": False, "show_company": True, "color": A}),
+              (0, "delegation", {}), (0, "spacer", {"height": 6}),
+              (0, "contact", {**glyphs, "fields": ["phone", "mobile", "email"]}),
+              (1, "logo", {"width": 120})]),
+            ({}, [(0, "spacer", {"height": 8})]),
+            ({"background": A, "radius": 10, "padding": 10, "columns": [{"valign": "middle"}, {"valign": "middle", "align": "right"}]},
+             [(0, "text", {"text": "{{website_label}}", "color": "#ffffff", "bold": True, "size": 13}),
+              (1, "social", {**white_icons, "networks": icons_all})]),
+            tail)
+    if kind == "col-midnight":
+        return design(
+            ({"background": navy, "radius": 14, "padding": 18,
+              "columns": [{"valign": "middle"}, {"valign": "middle"}]},
+             [(0, "photo", {"size": 90, "ring": tint(A, 0.5)}),
+              (1, "name", {"size": 22, "color": "#ffffff"}),
+              (1, "title", {**caps, "show_department": False, "show_company": True, "color": tint(A, 0.6)}),
+              (1, "delegation", {}), (1, "spacer", {"height": 6}),
+              (1, "contact", {"color": "#e2e8f0", "label_color": tint(A, 0.6), "fields": ["phone", "email", "website"]})]),
+            ({}, [(0, "spacer", {"height": 6})]),
+            ({"background": "#ffffff", "frame": LINE, "radius": 12, "padding": 10,
+              "columns": [{"valign": "middle"}, {"valign": "middle", "align": "right"}]},
+             [(0, "logo", {"width": 112}), (1, "social", {**soft_icons, "networks": icons_all})]),
+            tail)
+    if kind == "col-pastel":
+        return design(
+            ({"background": tint(A, 0.94), "radius": 16, "padding": 18,
+              "columns": [{"valign": "middle", "align": "center"}, {"valign": "middle"}]},
+             [(0, "photo", {"size": 92, "shape": "rounded", "ring": "#ffffff"}), (0, "logo", {"width": 96, "space_above": 10}),
+              (1, "name", {"size": 21}), (1, "title", {"show_department": False, "show_company": True, "color": A}),
+              (1, "delegation", {}), (1, "spacer", {"height": 6}),
+              (1, "contact", {**glyphs, "fields": ["phone", "email", "website"]}),
+              (1, "social", {"style": "official", "frame": "circle", "tile": "#ffffff", "variant": "colour", "px": 22,
+                             "linkedin_from": "person", "networks": icons_all, "space_above": 6})]),
+            tail)
+    if kind == "col-ribbon":
+        return design(
+            ({"background": tint(A, 0.88), "edge": A, "edge_px": 5, "padding": 12,
+              "columns": [{"valign": "middle"}, {"valign": "middle", "align": "right"}]},
+             [(0, "name", {"size": 21}), (0, "title", {**caps, "show_department": False, "show_company": True, "color": A}),
+              (0, "delegation", {}), (1, "logo", {"width": 110})]),
+            ({"padding": 12, "columns": [{"valign": "middle"}, {"valign": "middle", "align": "right"}]},
+             [(0, "contact", {**glyphs, "fields": ["phone", "email", "website"]}),
+              (1, "social", {**soft_icons, "networks": icons_all})]),
+            tail)
+    # ===== Premium Studio collections (24 Dec 2026).
+    from .config import settings as _cfg
+
+    def mix(c1: str, c2: str, t: float) -> str:
+        a = [int(c1[i:i + 2], 16) for i in (1, 3, 5)]
+        b = [int(c2[i:i + 2], 16) for i in (1, 3, 5)]
+        return "#" + "".join(f"{round(x + (y - x) * t):02x}" for x, y in zip(a, b))
+
+    def orn(kind: str, c1: str, c2: str, w: int, h: int) -> str:
+        return f"{_cfg.base_url}/ornaments/{kind}/{c1[1:].lower()}/{c2[1:].lower()}/{w}x{h}.png"
+
+    DEEP = mix(A, "#000000", 0.55)          # brand colour, darkened: a navy for blues
+    CHAR = "#1f2733"
+    A2 = mix(A, "#6d28d9", 0.45)            # a second gradient stop, close to the brand
+    W = 470
+    wl = {"style": "official", "variant": "white", "px": 22, "linkedin_from": "person"}
+    tile_white = {**soft_icons, "tile": "#ffffff"}
+    if kind == "ex-monarch":
+        return design(
+            ({"columns": [{"valign": "middle"}, {"valign": "middle"}]},
+             [(0, "photo", {"size": 96, "ring": A}),
+              (1, "name", {"size": 24, "bold": False}), (1, "title", {"italic": True, "show_department": False, "show_company": True, "color": A}),
+              (1, "delegation", {}), (1, "spacer", {"height": 8}),
+              (1, "contact", {**labels, "fields": ["phone", "mobile", "email", "website"]})]),
+            ({}, [(0, "image", {"src": orn("gradient", A, A2, W, 3), "width": W, "alt": ""})]),
+            ({"columns": [{"valign": "middle"}, {"valign": "middle", "align": "right"}]},
+             [(0, "logo", {"width": 118}), (1, "social", {**soft_icons, "networks": icons_all})]),
+            tail, font=SERIF)
+    if kind == "ex-boardroom":
+        return design(
+            ({}, [(0, "name", {"size": 22, "transform": "upper", "letter_spacing": 3}),
+                  (0, "title", {**caps, "show_department": False, "show_company": True, "color": A, "letter_spacing": 2}),
+                  (0, "delegation", {})]),
+            ({"top_rule": INK, "top_rule_px": 1,
+              "columns": [{"valign": "top"}, {"valign": "top"}, {"valign": "middle", "align": "center", "background": tint(A, 0.92), "padding": 12, "width": 26}]},
+             [(0, "contact", {**glyphs, "fields": ["phone", "mobile"]}),
+              (1, "contact", {**glyphs, "fields": ["email", "website"]}),
+              (2, "logo", {"width": 104})]),
+            ({}, [(0, "social", {**soft_icons, "networks": icons_all})]),
+            tail)
+    if kind == "ex-ledger":
+        return design(
+            ({"frame": LINE, "radius": 4, "padding": 4, "divider": True, "divider_color": LINE, "divider_px": 1,
+              "columns": [{"valign": "middle", "align": "center", "padding": 14}, {"valign": "middle", "padding": 14}]},
+             [(0, "logo", {"width": 112}),
+              (1, "name", {"size": 19}), (1, "title", {**caps, "show_department": False, "color": A}),
+              (1, "delegation", {}), (1, "divider", {"color": LINE}),
+              (1, "contact", {"fields": ["phone", "mobile", "email", "website"], "label_color": A}),
+              (1, "social", {**soft_icons, "networks": icons_all, "space_above": 6})]),
+            tail)
+    if kind == "mp-whisper":
+        return design(
+            ({}, [(0, "name", {"size": 20, "bold": False}),
+                  (0, "image", {"src": orn("gradient", A, A2, 56, 2), "width": 56, "alt": ""}),
+                  (0, "title", {"show_department": False, "show_company": True, "color": MUTED, "size": 12}),
+                  (0, "delegation", {}), (0, "spacer", {"height": 4}),
+                  (0, "contact", {"fields": ["phone", "email", "website"], "inline": True, "separator": "bar", "show_labels": False})]),
+            tail, width=480)
+    if kind == "mp-air":
+        return design(
+            ({"divider": True, "divider_color": LINE, "divider_px": 1,
+              "columns": [{"valign": "middle"}, {"valign": "middle", "padding": 6}]},
+             [(0, "logo", {"width": 90}),
+              (1, "name", {"size": 17}), (1, "title", {"show_department": False, "color": MUTED, "size": 12}),
+              (1, "delegation", {}), (1, "spacer", {"height": 6}),
+              (1, "contact", {"fields": ["phone", "email", "website"], "label_color": A, "size": 12})]),
+            tail, width=480)
+    if kind == "mp-signature":
+        return design(
+            ({"columns": [{"valign": "top"}, {"valign": "top", "align": "right"}]},
+             [(0, "name", {"size": 21}), (0, "title", {"show_department": False, "show_company": True, "color": A}),
+              (0, "delegation", {}),
+              (0, "image", {"src": orn("gradient", A, tint(A, 0.85), 240, 2), "width": 240, "alt": ""}),
+              (0, "contact", {**glyphs, "fields": ["phone", "email", "website"]}),
+              (1, "logo", {"width": 100})]),
+            tail)
+    if kind == "dk-obsidian":
+        return design(
+            ({"background": DEEP, "pattern": "hex", "pattern_color": tint(A, 0.35), "radius": 14, "padding": 18,
+              "columns": [{"valign": "middle"}, {"valign": "middle"}, {"valign": "middle", "align": "center", "background": "#ffffff", "padding": 12}]},
+             [(0, "photo", {"size": 86, "ring": tint(A, 0.5)}),
+              (1, "name", {"size": 21, "color": "#ffffff"}),
+              (1, "title", {**caps, "show_department": False, "color": tint(A, 0.6)}), (1, "delegation", {}),
+              (1, "spacer", {"height": 6}),
+              (1, "contact", {"color": "#e5ecf6", "label_color": tint(A, 0.6), "fields": ["phone", "email", "website"]}),
+              (1, "social", {**wl, "networks": icons_all, "space_above": 6}),
+              (2, "logo", {"width": 104})]),
+            tail)
+    if kind == "dk-graphite":
+        return design(
+            ({"background": CHAR, "pattern": "grid", "pattern_color": "#3a4556", "edge": A, "edge_px": 6, "radius": 12, "padding": 16,
+              "columns": [{"valign": "middle"}, {"valign": "middle"}]},
+             [(0, "photo", {"size": 84, "shape": "rounded", "ring": A}),
+              (1, "name", {"size": 21, "color": "#ffffff"}),
+              (1, "title", {"show_department": False, "show_company": True, "color": tint(A, 0.55)}), (1, "delegation", {}),
+              (1, "spacer", {"height": 6}),
+              (1, "contact", {"color": "#d7dee8", "label_color": tint(A, 0.55), "fields": ["phone", "email", "website"]}),
+              (1, "social", {**wl, "networks": icons_all, "space_above": 6})]),
+            ({}, [(0, "spacer", {"height": 6})]),
+            ({"columns": [{"valign": "middle"}]}, [(0, "logo", {"width": 110})]),
+            tail)
+    if kind == "dk-nightline":
+        return design(
+            ({"background": DEEP, "radius": 10, "padding": 14,
+              "columns": [{"valign": "middle"}, {"valign": "middle", "align": "right"}]},
+             [(0, "name", {"size": 21, "color": "#ffffff"}),
+              (0, "title", {**caps, "show_department": False, "show_company": True, "color": tint(A, 0.6)}),
+              (0, "delegation", {}), (1, "social", {**wl, "networks": icons_all})]),
+            ({"padding": 12, "columns": [{"valign": "middle"}, {"valign": "middle", "align": "right"}]},
+             [(0, "contact", {**glyphs, "fields": ["phone", "mobile", "email", "website"]}), (1, "logo", {"width": 116})]),
+            tail)
+    if kind == "tc-circuit":
+        return design(
+            ({"background": tint(A, 0.95), "pattern": "circuit", "pattern_color": tint(A, 0.55), "frame": tint(A, 0.8), "radius": 14, "padding": 16,
+              "columns": [{"valign": "middle"}, {"valign": "middle"}, {"valign": "top", "align": "right"}]},
+             [(0, "photo", {"size": 84, "shape": "rounded", "ring": "#ffffff"}),
+              (1, "name", {"size": 21}), (1, "title", {**caps, "show_department": False, "color": A}), (1, "delegation", {}),
+              (1, "spacer", {"height": 6}), (1, "contact", {**glyphs, "fields": ["phone", "email", "website"]}),
+              (1, "button", {"label": "Book a demo", "link_to": "booking", "style": "filled", "arrow": True, "space_above": 8}),
+              (2, "logo", {"width": 92})]),
+            tail)
+    if kind == "tc-gridline":
+        return design(
+            ({"frame": LINE, "radius": 12,
+              "columns": [{"valign": "middle", "align": "center", "background": tint(A, 0.94), "pattern": "grid", "pattern_color": tint(A, 0.6), "padding": 18, "width": 34},
+                          {"valign": "middle", "padding": 16}]},
+             [(0, "logo", {"width": 118}), (0, "social", {**tile_white, "networks": icons_all, "space_above": 10}),
+              (1, "name", {"size": 20}), (1, "title", {**caps, "show_department": False, "color": A}), (1, "delegation", {}),
+              (1, "spacer", {"height": 6}), (1, "contact", {**glyphs, "fields": ["phone", "mobile", "email", "website"]})]),
+            tail)
+    if kind == "tc-pulse":
+        return design(
+            ({"columns": [{"valign": "bottom"}, {"valign": "bottom", "align": "right"}]},
+             [(0, "name", {"size": 23}), (0, "title", {**caps, "show_department": False, "show_company": True, "color": A}),
+              (0, "delegation", {}), (1, "logo", {"width": 110})]),
+            ({}, [(0, "image", {"src": orn("waves", "#ffffff", A, W, 22), "width": W, "alt": ""})]),
+            ({"columns": [{"valign": "middle"}, {"valign": "middle", "align": "right"}]},
+             [(0, "contact", {**glyphs, "fields": ["phone", "email", "website"], "inline": True, "separator": "dot"}),
+              (1, "social", {**soft_icons, "networks": icons_all})]),
+            tail)
+    if kind == "sp-diagonal":
+        return design(
+            ({"radius": 14, "frame": LINE,
+              "columns": [{"valign": "middle", "align": "center", "background": A, "gradient": A2, "padding": 18, "width": 38},
+                          {"valign": "middle", "padding": 18}]},
+             [(0, "photo", {"size": 84, "ring": "#ffffff"}), (0, "spacer", {"height": 8}),
+              (0, "name", {"size": 18, "color": "#ffffff", "align": "center"}),
+              (0, "title", {"show_department": False, "color": tint(A, 0.8), "size": 12, "align": "center"}),
+              (1, "logo", {"width": 112}), (1, "spacer", {"height": 8}), (1, "delegation", {}),
+              (1, "contact", {**glyphs, "fields": ["phone", "mobile", "email", "website"]}),
+              (1, "social", {**soft_icons, "networks": icons_all, "space_above": 6})]),
+            tail)
+    if kind == "sp-tri":
+        return design(
+            ({"radius": 12, "frame": LINE,
+              "columns": [{"valign": "middle", "align": "center", "background": tint(A, 0.93), "padding": 14, "width": 26},
+                          {"valign": "middle", "padding": 14},
+                          {"valign": "middle", "align": "center", "background": A, "padding": 12}]},
+             [(0, "logo", {"width": 100}),
+              (1, "name", {"size": 19}), (1, "title", {**caps, "show_department": False, "color": A}), (1, "delegation", {}),
+              (1, "spacer", {"height": 6}), (1, "contact", {**glyphs, "fields": ["phone", "email", "website"]}),
+              (2, "social", {**wl, "networks": ["linkedin", "twitter", "instagram"]})]),
+            tail)
+    if kind == "sp-chevron":
+        return design(
+            ({"radius": 10,
+              "columns": [{"valign": "middle", "background": A, "pattern": "chevrons", "pattern_color": "#ffffff", "width": 10, "padding": 8},
+                          {"valign": "middle", "padding": 14}]},
+             [(0, "spacer", {"height": 110}),
+              (1, "name", {"size": 21}), (1, "title", {**caps, "show_department": False, "show_company": True, "color": A}),
+              (1, "delegation", {}), (1, "spacer", {"height": 6}),
+              (1, "contact", {**glyphs, "fields": ["phone", "email", "website"]}),
+              (1, "logo", {"width": 104, "space_above": 10})]),
+            tail)
+    if kind == "ge-corner":
+        return design(
+            ({"background": "#ffffff", "pattern": "corner", "pattern_color": A, "frame": LINE, "radius": 12, "padding": 18,
+              "columns": [{"valign": "middle"}, {"valign": "top", "align": "right"}]},
+             [(0, "name", {"size": 22}), (0, "title", {**caps, "show_department": False, "show_company": True, "color": A}),
+              (0, "delegation", {}), (0, "spacer", {"height": 8}),
+              (0, "contact", {**glyphs, "fields": ["phone", "mobile", "email", "website"]}),
+              (0, "social", {**soft_icons, "networks": icons_all, "space_above": 6}),
+              (1, "logo", {"width": 108})]),
+            tail)
+    if kind == "ge-arcs":
+        return design(
+            ({"radius": 12, "frame": LINE,
+              "columns": [{"valign": "middle", "align": "center", "background": tint(A, 0.9), "pattern": "arcs", "pattern_color": A, "padding": 20, "width": 34},
+                          {"valign": "middle", "padding": 16}]},
+             [(0, "logo", {"width": 120}),
+              (1, "name", {"size": 20}), (1, "title", {"show_department": False, "show_company": True, "color": A}), (1, "delegation", {}),
+              (1, "divider", {"color": LINE}), (1, "contact", {**glyphs, "fields": ["phone", "email", "website"]}),
+              (1, "social", {**soft_icons, "networks": icons_all, "space_above": 4})]),
+            tail)
+    if kind == "ge-hex":
+        return design(
+            ({"columns": [{"valign": "middle"}, {"valign": "middle", "align": "right"}]},
+             [(0, "name", {"size": 21}), (0, "title", {**caps, "show_department": False, "show_company": True, "color": A}),
+              (0, "delegation", {}), (0, "spacer", {"height": 6}),
+              (0, "contact", {**glyphs, "fields": ["phone", "email", "website"], "inline": True, "separator": "dot"}),
+              (1, "logo", {"width": 110})]),
+            ({}, [(0, "image", {"src": orn("hex", A, "#ffffff", W, 26), "width": W, "alt": ""})]),
+            tail)
+    if kind == "ga-bars":
+        return design(
+            ({}, [(0, "image", {"src": orn("gradient", A, A2, W, 6), "width": W, "alt": ""})]),
+            ({"padding": 4, "columns": [{"valign": "middle"}, {"valign": "middle"}, {"valign": "middle", "align": "right"}]},
+             [(0, "photo", {"size": 76, "ring": A}),
+              (1, "name", {"size": 20}), (1, "title", {**caps, "show_department": False, "color": A}), (1, "delegation", {}),
+              (1, "contact", {**glyphs, "fields": ["phone", "email", "website"]}),
+              (2, "logo", {"width": 100}), (2, "social", {**soft_icons, "networks": icons_all, "space_above": 8})]),
+            ({}, [(0, "image", {"src": orn("gradient", A2, A, W, 2), "width": W, "alt": ""})]),
+            tail)
+    if kind == "ga-card":
+        return design(
+            ({"background": A, "gradient": A2, "radius": 14, "padding": 18,
+              "columns": [{"valign": "middle"}, {"valign": "middle"}, {"valign": "middle", "align": "center", "background": "#ffffff", "padding": 12}]},
+             [(0, "photo", {"size": 86, "ring": "#ffffff"}),
+              (1, "name", {"size": 21, "color": "#ffffff"}),
+              (1, "title", {**caps, "show_department": False, "color": tint(A, 0.78)}), (1, "delegation", {}),
+              (1, "spacer", {"height": 6}),
+              (1, "contact", {"color": "#ffffff", "label_color": tint(A, 0.75), "fields": ["phone", "email", "website"]}),
+              (1, "social", {**wl, "networks": icons_all, "space_above": 6}),
+              (2, "logo", {"width": 104})]),
+            tail)
+    if kind == "ga-edge":
+        return design(
+            ({"columns": [{"valign": "middle"}, {"valign": "middle"}, {"valign": "middle"}]},
+             [(0, "image", {"src": orn("vgradient", A, A2, 6, 128), "width": 6, "alt": ""}),
+              (1, "photo", {"size": 84, "shape": "rounded"}),
+              (2, "name", {"size": 20}), (2, "title", {"show_department": False, "show_company": True, "color": A}),
+              (2, "delegation", {}), (2, "spacer", {"height": 4}),
+              (2, "contact", {**glyphs, "fields": ["phone", "email", "website"]}),
+              (2, "logo", {"width": 96, "space_above": 8})]),
+            tail)
+    if kind == "di-qr":
+        return design(
+            ({"frame": LINE, "radius": 12, "padding": 14,
+              "columns": [{"valign": "middle"}, {"valign": "middle", "align": "center"}]},
+             [(0, "name", {"size": 20}), (0, "title", {**caps, "show_department": False, "show_company": True, "color": A}),
+              (0, "delegation", {}), (0, "spacer", {"height": 6}),
+              (0, "contact", {**glyphs, "fields": ["phone", "email", "website"]}),
+              (0, "logo", {"width": 100, "space_above": 10}),
+              (1, "image", {"src": "{{qr_card_url}}", "width": 92, "alt": "Scan to save my contact"}),
+              (1, "text", {"text": "Scan to save contact", "size": 10, "color": MUTED, "align": "center"})]),
+            tail)
+    if kind == "di-verified":
+        return design(
+            ({"columns": [{"valign": "middle"}, {"valign": "middle"}]},
+             [(0, "photo", {"size": 80, "ring": A}),
+              (1, "name", {"size": 20}),
+              (1, "title", {"show_department": False, "show_company": True, "color": A}), (1, "delegation", {}),
+              (1, "contact", {**glyphs, "fields": ["phone", "email", "website"]})]),
+            ({"background": tint(A, 0.94), "radius": 10, "padding": 10,
+              "columns": [{"valign": "middle"}, {"valign": "middle", "align": "right"}]},
+             [(0, "verification", {}), (1, "logo", {"width": 100})]),
+            ({}, [(0, "banner", {}), (0, "disclaimer", {})]))
+    if kind == "di-booking":
+        return design(
+            ({"columns": [{"valign": "middle"}, {"valign": "middle"}]},
+             [(0, "photo", {"size": 88, "ring": A}),
+              (1, "name", {"size": 21}), (1, "title", {"show_department": False, "show_company": True, "color": A}),
+              (1, "delegation", {}),
+              (1, "contact", {"fields": ["phone", "email"], "inline": True, "separator": "bar", "label_color": A}),
+              (1, "button", {"label": "Book a meeting", "link_to": "booking", "style": "filled", "arrow": True, "space_above": 8}),
+              (1, "button", {"label": "Visit website", "link_to": "website", "style": "outline"})]),
+            ({"top_rule": LINE, "top_rule_px": 1, "columns": [{"valign": "middle"}, {"valign": "middle", "align": "right"}]},
+             [(0, "logo", {"width": 108}), (1, "social", {**soft_icons, "networks": icons_all})]),
+            tail)
+    if kind == "cl-cobrand":
+        return design(
+            ({"frame": LINE, "radius": 10, "padding": 6, "divider": True, "divider_color": LINE, "divider_px": 1,
+              "columns": [{"valign": "middle", "align": "center", "padding": 12}, {"valign": "middle", "align": "center", "padding": 12}]},
+             [(0, "logo", {"width": 104}), (1, "image", {"src": "{{client_logo_url}}", "alt": "{{client_name}}", "width": 110})]),
+            ({"padding": 8},
+             [(0, "name", {"size": 19}), (0, "title", {"show_department": False, "color": A}),
+              (0, "text", {"text": "{{client_name}}{{#project}} · {{project}}{{/project}}", "color": MUTED, "size": 12}),
+              (0, "contact", {**glyphs, "fields": ["phone", "email"]}),
+              (0, "text", {"text": "On assignment from {{company}}", "color": MUTED, "size": 11, "italic": True, "space_above": 4})]),
+            ({}, [(0, "verification", {}), (0, "disclaimer", {})]))
+    if kind == "cl-assignment":
+        return design(
+            ({"radius": 12, "frame": LINE,
+              "columns": [{"valign": "middle", "align": "center", "background": tint(A, 0.94), "padding": 16, "width": 32},
+                          {"valign": "middle", "padding": 16}]},
+             [(0, "image", {"src": "{{client_logo_url}}", "alt": "{{client_name}}", "width": 120}),
+              (1, "name", {"size": 19}), (1, "title", {"show_department": False, "color": A}),
+              (1, "text", {"text": "{{client_name}}{{#project}} · {{project}}{{/project}}", "color": MUTED, "size": 12}),
+              (1, "contact", {**glyphs, "fields": ["phone", "email"]})]),
+            ({"background": A, "radius": 8, "padding": 8,
+              "columns": [{"valign": "middle"}, {"valign": "middle", "align": "center", "background": "#ffffff", "padding": 6}]},
+             [(0, "text", {"text": "On assignment from {{company}}", "color": "#ffffff", "size": 12, "bold": True}),
+              (1, "logo", {"width": 84})]),
+            ({}, [(0, "verification", {}), (0, "disclaimer", {})]))
     return None
 
 

@@ -1,3 +1,4 @@
+import { simulate, type EmailClient } from "./emailClients";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "./api";
 
@@ -42,6 +43,28 @@ export const LINKS_ONLY = "allow-popups allow-popups-to-escape-sandbox";
 export const NEW_TAB = '<base target="_blank">';
 
 /** Signature HTML is shown in a sandbox so template markup can never run script here. */
+/** The signature as Outlook or Gmail shows it, in light or dark mode (24 Dec 2026). Dark mode follows each
+ * app's documented behaviour (Outlook darkens light areas and lightens dark text; the Gmail app inverts all);
+ * the exact shades differ by version, so check a real test email before going live. */
+export function ClientPreview({ html, height = 240 }: { html: string; height?: number }) {
+  const [view, setView] = useState<"outlook" | "outlook-dark" | "gmail" | "gmail-dark">("outlook");
+  if (!html) return <div className="empty">No signature</div>;
+  const client: EmailClient = view.startsWith("outlook") ? "outlook_web" : "gmail_app";
+  const sim = simulate(html, client, { dark: view.endsWith("dark") });
+  const invert = sim.invertAll ? "<style>body{filter:invert(1) hue-rotate(180deg)}img{filter:invert(1) hue-rotate(180deg)}</style>" : "";
+  return (
+    <div className="client-preview">
+      <div className="seg" role="tablist" aria-label="Show in">
+        {([["outlook", "Outlook"], ["outlook-dark", "Outlook dark"], ["gmail", "Gmail"], ["gmail-dark", "Gmail dark"]] as const).map(([k, label]) => (
+          <button key={k} type="button" role="tab" aria-selected={view === k} className={view === k ? "on" : ""} onClick={() => setView(k)}>{label}</button>
+        ))}
+      </div>
+      <iframe className="sig-preview" sandbox={LINKS_ONLY} title={`Signature in ${view}`} style={{ height }}
+        srcDoc={`${NEW_TAB}${invert}<body style="margin:12px;background:${sim.page.background};color:${sim.page.color}">${sim.html}</body>`} />
+    </div>
+  );
+}
+
 export function SignaturePreview({ html, height = 190 }: { html: string; height?: number }) {
   if (!html) return <div className="empty">No signature</div>;
   return <iframe className="sig-preview" sandbox={LINKS_ONLY} title="Signature preview" srcDoc={`${NEW_TAB}<body style="margin:12px;background:#fff">${html}</body>`} style={{ height }} />;

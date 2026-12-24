@@ -147,14 +147,19 @@ def _table(rows: str, width: int | None = None, extra: str = "") -> str:
     return f'<table cellpadding="0" cellspacing="0" border="0"{wa}{ws}>{rows}</table>'
 
 
-def _box_style(p: dict, s: dict) -> tuple[str, str]:
-    """(style, bgcolor attribute) for a container or a shape."""
+def _box_style(p: dict, s: dict, w: int = 560, h: int = 200) -> tuple[str, str]:
+    """(style, bgcolor attribute) for a container or a shape. A gradient or pattern (24 Dec 2026) is a hosted
+    picture over the plain colour, which stays for apps that hide background pictures."""
     bg = color(p.get("background"), "")
     border_w = number(p.get("border_width"), 0, 0, 12)
     border = f"border:{border_w}px solid {color(p.get('border_color'), s['accent'])};" if border_w else ""
     radius = number(p.get("radius"), 0, 0, 200)
-    style = (f"background:{bg};" if bg else "") + border + (f"border-radius:{radius}px;" if radius else "")
-    return style, (f' bgcolor="{bg}"' if bg else "")
+    edge_w = number(p.get("edge_px"), 0, 0, 12)
+    edge = f"border-left:{edge_w}px solid {color(p.get('edge'), s['accent'])};" if edge_w and color(p.get("edge"), "") else ""
+    pattern = p.get("pattern") if p.get("pattern") in designer.PATTERNS else ""
+    attr, paint = designer._paint(bg, color(p.get("gradient"), ""), pattern, color(p.get("pattern_color"), ""), w, h)
+    style = paint + border + edge + (f"border-radius:{radius}px;" if radius else "")
+    return style, attr
 
 
 CONDITIONAL = {"verification": "verification_code", "delegation": "on_behalf_of", "photo": "photo_url"}
@@ -173,7 +178,7 @@ def _leaf(n: dict, s: dict) -> str:
             return _table(f'<tr><td style="border-top:{thick}px solid {c};font-size:1px;line-height:1px;">&nbsp;</td></tr>', w)
         if kind == "circle":
             p.setdefault("radius", max(w, h))
-        style, bg = _box_style(p, s)
+        style, bg = _box_style(p, s, w, h)
         return _table(f'<tr><td{bg} height="{h}" style="height:{h}px;{style}font-size:1px;line-height:1px;">&nbsp;</td></tr>', w)
     # Every other element can have its own box: outer space (margin), background, border, inner space
     # (padding) and typography. The content gets what's left of the width.
@@ -317,7 +322,7 @@ def _box(n: dict, s: dict, children: list[dict] | None = None) -> str:
     if n["type"] == "group":
         return _table(_layout(kids, n["w"], s, n["h"]), n["w"])
     pad = number(p.get("padding"), 0, 0, 40)
-    style, bg = _box_style(p, s)
+    style, bg = _box_style(p, s, n["w"], n["h"])
     inner = _layout(kids, max(4, n["w"] - 2 * pad), s, max(0, n["h"] - 2 * pad))
     return _table(f'<tr><td{bg} valign="top" style="{style}padding:{pad}px;">{_table(inner, max(4, n["w"] - 2 * pad))}</td></tr>', n["w"])
 
